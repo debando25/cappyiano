@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦫</text></svg>" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22>
 <title>Cappyiano — Ludwig van Capy-thoven at the piano</title>
 <meta name="description" content="Cappyiano: Ludwig van Capy-thoven, capybara pianist, performs full piano pieces in a concert hall. Request a song and he plays it, paw on every note." />
 <style>
@@ -25,45 +25,77 @@
   button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
     outline:3px solid #e58aa5; outline-offset:2px;
   }
-  .wrap {
-    height:100%; max-width:1560px; margin:0 auto; padding:10px;
-    display:flex; flex-direction:column; gap:10px;
-  }
-  .stageCol { flex:0 0 47dvh; min-height:330px; display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .wrap { position:relative; height:100%; overflow:hidden; --glH:56%; }
+  .stageCol { position:absolute; inset:0; min-width:0; }
+  /* Menu is a summoned drawer / bottom sheet over the show */
   .menuCol {
-    flex:1 1 auto; min-height:0; min-width:0; display:flex; flex-direction:column;
+    position:absolute; left:0; right:0; bottom:0; z-index:30;
+    height:min(82dvh,780px); display:flex; flex-direction:column;
     background:linear-gradient(165deg,#fffaf0 0%,#fdf0d8 55%,#f7e3c2 100%);
-    border:1px solid #e8cfa3; border-radius:24px; padding:10px;
-    box-shadow:0 22px 50px rgba(0,0,0,.5), inset 0 1px 0 #fff;
+    border:1px solid #e8cfa3; border-radius:26px 26px 0 0;
+    padding:8px 12px calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    box-shadow:0 -18px 60px rgba(0,0,0,.55), inset 0 1px 0 #fff;
+    transform:translateY(104%); visibility:hidden;
+    transition:transform .38s cubic-bezier(.32,.9,.3,1), visibility 0s linear .38s;
   }
+  body.menu-open .menuCol { transform:translateY(0); visibility:visible; transition:transform .38s cubic-bezier(.32,.9,.3,1); }
+  #backdrop {
+    position:absolute; inset:0; z-index:20; background:rgba(12,6,2,.48);
+    opacity:0; pointer-events:none; transition:opacity .3s;
+  }
+  body.menu-open #backdrop { opacity:1; pointer-events:auto; }
+  #menuBtn {
+    position:absolute; top:calc(10px + env(safe-area-inset-top, 0px)); right:12px; z-index:15;
+    display:flex; align-items:center; gap:7px; min-height:48px; padding:9px 17px;
+    background:linear-gradient(165deg,#fffaf0,#f8e3ba); color:#5a3418;
+    border:1.5px solid #e2c491; border-radius:999px; font-weight:800; font-size:15px;
+    box-shadow:0 10px 28px rgba(0,0,0,.45);
+  }
+  #menuBtn svg { width:19px; height:19px; }
+  #menuBtn:hover { border-color:#d99a3d; background:#fff4dc; }
+  #menuCount {
+    background:#e58aa5; color:#fff; font-size:11px; font-weight:800; border-radius:99px;
+    min-width:20px; height:20px; display:none; align-items:center; justify-content:center; padding:0 5px;
+  }
+  #menuCount.on { display:inline-flex; }
+  .drawerHead { flex:0 0 auto; display:flex; align-items:center; gap:10px; padding:2px 2px 9px; }
+  .drawerHead .grab { position:absolute; top:7px; left:50%; transform:translateX(-50%);
+    width:46px; height:5px; border-radius:99px; background:#dec08e; }
+  .drawerTitle { flex:1; font-family:Georgia,serif; font-size:19px; font-weight:700; color:#5a3418; padding-top:6px; }
+  #menuClose {
+    width:42px; height:42px; min-height:42px; border-radius:50%; flex:0 0 auto;
+    background:#fffdf7; color:#6b421f; border:1.5px solid #e2c491; font-size:17px; font-weight:800;
+    display:flex; align-items:center; justify-content:center; padding:0;
+  }
+  #menuClose:hover { border-color:#d99a3d; background:#fff4dc; }
 
   /* ---------- Stage ---------- */
   #stage {
-    position:relative; border-radius:22px; overflow:hidden; background:#000; flex:1 1 auto; min-height:0;
-    border:1px solid #5a3d20; box-shadow:0 24px 60px rgba(0,0,0,.65), 0 0 0 1px rgba(212,169,78,.1);
+    position:relative; overflow:hidden; background:#000; height:100%;
     display:flex; flex-direction:column;
   }
-  #glWrap { position:relative; flex:0 0 38%; min-height:0; background:radial-gradient(800px 300px at 50% 30%, #2c1a0e, #0a0605 75%); }
+  #glWrap { position:relative; flex:0 0 var(--glH); min-height:0; background:radial-gradient(800px 300px at 50% 30%, #2c1a0e, #0a0605 75%); }
   #glWrap canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
   #glFallback { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center; padding:20px; color:#f3e2c2; }
   #vignette { position:absolute; inset:0; pointer-events:none;
     background:radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(0,0,0,.5) 100%); }
   #grain { position:absolute; inset:0; pointer-events:none; opacity:0; mix-blend-mode:overlay; }
   #lowerThird {
-    position:absolute; left:14px; bottom:10px; pointer-events:none; max-width:76%;
+    position:absolute; left:16px; bottom:12px; pointer-events:none;
+    max-width:calc(100% - 116px);
     text-shadow:0 2px 14px rgba(0,0,0,.92);
   }
   #lowerThird .rule { width:44px; height:3px; border-radius:99px; background:linear-gradient(90deg,#e8b45a,#e58aa5); margin-bottom:5px; }
-  #ltTitle { font-family:Georgia,"Times New Roman",serif; font-size:clamp(18px,3.2vw,29px); font-weight:700; line-height:1.08; color:#fff8ea; }
-  #ltSub { font-size:clamp(11px,1.7vw,14px); color:#f0dcae; letter-spacing:.02em; margin-top:2px;
+  #ltTitle { font-family:Georgia,"Times New Roman",serif; font-size:clamp(24px,4.2vw,40px); font-weight:700; line-height:1.08; color:#fff8ea; }
+  #ltSub { font-size:clamp(12px,1.8vw,15px); color:#f0dcae; letter-spacing:.02em; margin-top:2px;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #camTag, #engineTag {
     position:absolute; top:9px; pointer-events:none; font-size:11px; font-weight:700;
     color:#fff3da; background:rgba(35,20,10,.66); border:1px solid rgba(232,180,90,.5);
     padding:5px 10px; border-radius:999px; backdrop-filter:blur(4px);
   }
-  #camTag { right:10px; letter-spacing:.1em; text-transform:uppercase; }
-  #engineTag { left:10px; max-width:62%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #camTag { right:12px; top:calc(66px + env(safe-area-inset-top, 0px)); letter-spacing:.1em; text-transform:uppercase; }
+  #engineTag { left:12px; top:calc(14px + env(safe-area-inset-top, 0px)); max-width:calc(100% - 168px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #engineTag.warn { color:#ffd2c2; border-color:rgba(255,150,110,.7); }
   #fpsTag {
     position:absolute; right:10px; bottom:10px; pointer-events:none; font-size:11px; color:#e8d5ae;
@@ -72,12 +104,20 @@
   #notesWrap { position:relative; flex:1 1 auto; min-height:0; background:linear-gradient(#171221,#0a0810); }
   #notesCanvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   #tapHint {
-    position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); pointer-events:none; text-align:center;
-    background:rgba(255,248,234,.94); color:#4a2c17; border:2px solid #e8b45a; border-radius:20px;
-    padding:12px 20px; box-shadow:0 14px 34px rgba(0,0,0,.45); transition:opacity .4s; max-width:88%;
+    position:absolute; left:50%; top:calc(58px + env(safe-area-inset-top, 0px)); transform:translateX(-50%); text-align:center;
+    background:rgba(255,248,234,.94); color:#4a2c17; border:2px solid #e8b45a; border-radius:18px;
+    padding:8px 42px 9px 16px; box-shadow:0 14px 34px rgba(0,0,0,.45);
+    transition:opacity .4s; width:max-content; max-width:min(94%,540px); z-index:4;
   }
-  #tapHint .big { font-size:clamp(17px,2.6vw,22px); font-weight:800; color:#5a3418; }
-  #tapHint .small { font-size:13px; color:#7a5636; margin-top:3px; line-height:1.45; }
+  #tapHint.gone { opacity:0; pointer-events:none; visibility:hidden; }
+  #tapHint .big { font-size:16px; font-weight:800; color:#5a3418; line-height:1.2; }
+  #tapHint .small { font-size:12.5px; color:#7a5636; margin-top:2px; line-height:1.4; }
+  #hintClose {
+    position:absolute; top:4px; right:4px; width:34px; height:34px; min-height:34px;
+    border:none; border-radius:50%; background:transparent; color:#96703f;
+    font-size:17px; font-weight:800; line-height:1; padding:0;
+  }
+  #hintClose:hover { background:#f7dfae; color:#5a3418; }
   #titleCard{
     position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
     pointer-events:none; opacity:0; transition:opacity 1.1s ease; z-index:5;
@@ -95,9 +135,12 @@
 
   /* ---------- Transport (sticky now-playing) ---------- */
   #transport {
-    flex:0 0 auto; display:flex; align-items:center; gap:9px;
-    background:linear-gradient(165deg,#fffaf0,#f8e7c8); border:1px solid #e8cfa3;
-    border-radius:20px; padding:7px 10px; box-shadow:0 14px 34px rgba(0,0,0,.42);
+    position:absolute; z-index:10; left:50%; transform:translateX(-50%);
+    top:calc(var(--glH) + 10px); width:min(720px,calc(100% - 20px));
+    display:flex; align-items:center; gap:9px;
+    background:linear-gradient(165deg,rgba(255,250,240,.97),rgba(248,231,200,.97));
+    border:1px solid #e8cfa3;
+    border-radius:999px; padding:6px 10px; box-shadow:0 16px 40px rgba(0,0,0,.5);
   }
   #playBtn {
     width:52px; height:52px; min-height:52px; border-radius:50%; border:2px solid #fff3da; flex:0 0 auto;
@@ -112,13 +155,13 @@
     display:flex; align-items:center; justify-content:center;
   }
   .iconBtn:hover { border-color:#d99a3d; background:#fff4dc; }
-  #nowPlaying { flex:0 1 190px; min-width:0; }
+  #nowPlaying { flex:0 1 170px; min-width:64px; }
   #npTitle { font-family:Georgia,serif; font-weight:700; font-size:16px; color:#4a2c17;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.15; }
   #npSub { font-size:11.5px; color:#96703f; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #seekWrap { flex:1 1 150px; display:flex; align-items:center; gap:9px; min-width:110px; }
-  #seek { flex:1; accent-color:#d98a3d; height:44px; min-width:60px; }
-  #timeLabel { font-variant-numeric:tabular-nums; font-size:12.5px; color:#7a5636; white-space:nowrap; font-weight:700; }
+  #seekWrap { flex:1 1 120px; display:flex; align-items:center; gap:8px; min-width:0; }
+  #seek { flex:1 1 40px; accent-color:#d98a3d; height:44px; min-width:34px; }
+  #timeLabel { flex:0 0 auto; font-variant-numeric:tabular-nums; font-size:12.5px; color:#7a5636; white-space:nowrap; font-weight:700; }
 
   /* ---------- Tabs ---------- */
   .tabBar {
@@ -340,65 +383,116 @@
   .tag.apx { background:#f7dfae; color:#8a5a17; }
   .tag.no { background:#f6d9cf; color:#9a4426; }
 
-  body.ui-dim #transport, body.ui-dim .menuCol { opacity:.08; }
-  #transport, .menuCol { transition:opacity .8s ease; }
+  body.ui-dim #transport, body.ui-dim #menuBtn { opacity:.1; }
+  #transport, #menuBtn { transition:opacity .8s ease; }
 
-  /* ---------- Landscape / desktop: stage left, menu right ---------- */
-  @media (orientation:landscape) and (min-width:720px) {
-    .wrap { flex-direction:row; gap:12px; padding:12px; }
-    .stageCol { flex:1 1 auto; min-height:0; height:100%; }
-    .menuCol { flex:0 0 clamp(332px, 40vw, 520px); height:100%; }
-    #glWrap { flex-basis:40%; }
+  /* ---------- Responsive: show first, drawer over it ---------- */
+  /* Tall folded portrait */
+  @media (max-aspect-ratio:3/5) {
+    .wrap { --glH:54%; }
   }
-  @media (min-width:1100px) and (orientation:portrait) {
-    #library { display:grid; grid-template-columns:1fr 1fr; align-content:start; }
-    #searchResults { display:grid; grid-template-columns:1fr 1fr; align-content:start; }
-    #vibeGrid { grid-template-columns:repeat(5,1fr); }
-  }
-  @media (max-width:560px) {
-    .wrap { padding:7px; gap:7px; }
-    .stageCol { flex-basis:48dvh; min-height:330px; }
-    .tabBtn { min-height:46px; }
-    .reqActions .tbtn { font-size:13px; padding:7px 4px; }
-    #glWrap { flex-basis:42%; }
-    #tapHint { padding:10px 14px; top:40%; }
-    #tapHint .big { font-size:17px; }
-    #tapHint .small { font-size:12px; }
-    #searchMeta { -webkit-line-clamp:1; margin:5px 4px 4px; }
-    .panelHead { padding-bottom:5px; }
-    .reqDock { padding:6px; margin-top:6px; }
-    .reqEmpty { padding:5px 4px; font-size:12.5px; }
-    .menuCol { border-radius:20px; padding:8px; }
-    #nowPlaying { display:none; }
-    .tabBtn { font-size:13px; gap:4px; }
-    .tabBtn svg { width:17px; height:17px; }
+  /* Unfolded / tablet / desktop: right-hand drawer */
+  @media (min-width:700px) and (min-aspect-ratio:7/10) {
+    .wrap { --glH:58%; }
+    .menuCol {
+      left:auto; top:0; bottom:0; right:0; height:auto;
+      width:min(448px,94vw); border-radius:26px 0 0 26px; padding:14px 14px calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      transform:translateX(104%);
+    }
+    body.menu-open .menuCol { transform:translateX(0); }
+    .drawerHead .grab { display:none; }
+    .drawerTitle { padding-top:0; }
     .panelHead p { display:none; }
     .panelHead h2 { font-size:18px; }
+  }
+  @media (min-width:1500px) {
+    .menuCol { width:480px; }
+  }
+  /* Narrow folded phones */
+  @media (max-width:560px) {
+    .tabBtn { min-height:48px; font-size:13px; gap:4px; padding:6px 1px; }
+    .tabBtn svg { width:16px; height:16px; }
+    .panelHead { padding-bottom:5px; }
+    .panelHead p { display:none; }
+    .panelHead h2 { font-size:18px; }
+    #searchMeta { -webkit-line-clamp:1; margin:5px 4px 4px; }
+    #songSearch { min-height:50px; font-size:15.5px; padding:10px 13px; }
+    .reqDock { padding:6px; margin-top:6px; }
+    .reqTab { min-height:42px; }
+    .reqList { max-height:96px; }
+    .reqEmpty { padding:5px 4px; font-size:12.5px; }
+    .reqActions .tbtn { font-size:13px; padding:7px 4px; white-space:nowrap; }
+    .songRow { min-height:56px; }
+    .songRow .sBtns .miniBtn { padding:6px 8px; font-size:12.5px; }
     #vibeGrid { grid-template-columns:repeat(3,1fr); gap:6px; }
     .vibe { padding:7px 9px; min-height:52px; }
     .vibe .vname { font-size:14px; }
-    .songRow .sBtns .miniBtn { padding:6px 8px; font-size:12.5px; }
-    .reqList { max-height:74px; }
-    #ltSub { max-width:62vw; }
+    #transport { gap:6px; padding:5px 8px; top:calc(var(--glH) + 8px); }
+    #playBtn { width:48px; height:48px; min-height:48px; font-size:19px; }
+    .iconBtn { width:42px; height:42px; min-height:42px; font-size:16px; }
+    #nowPlaying { flex-basis:128px; min-width:58px; }
+    #npTitle { font-size:14px; }
+    #npSub { font-size:10.5px; }
+    #seekWrap { gap:6px; }
+    #timeLabel { font-size:11px; }
+    #tapHint { padding:7px 38px 8px 13px; }
+    #tapHint .big { font-size:15px; }
+    #tapHint .small { font-size:12px; }
+    #menuBtn { min-height:46px; padding:8px 14px; font-size:14px; }
+    #camTag { top:calc(62px + env(safe-area-inset-top, 0px)); }
+    #lowerThird { max-width:calc(100% - 108px); left:13px; }
+    #ltSub { font-size:11px; letter-spacing:0; }
   }
+  @media (max-width:430px) {
+    #restartBtn { display:none; }
+  }
+  @media (max-width:380px) {
+    .tabBtn svg { display:none; }
+    .tabBtn { font-size:12.5px; }
+    #npSub { display:none; }
+    .drawerTitle { font-size:17px; }
+  }
+  /* Short landscape phones */
   @media (max-height:560px) and (orientation:landscape) {
-    .wrap { padding:7px; gap:8px; }
-    .menuCol { padding:8px; border-radius:20px; }
-    .tabBtn { min-height:46px; font-size:12.5px; gap:3px; padding:5px 1px; }
-    .tabBtn svg { width:15px; height:15px; }
+    .wrap { --glH:52%; }
+    .menuCol { width:min(408px,94vw); padding:10px 10px calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+    .drawerHead { padding-bottom:6px; }
+    .drawerTitle { font-size:17px; }
+    #menuClose { width:38px; height:38px; min-height:38px; }
+    .tabBtn { min-height:44px; font-size:12.5px; gap:3px; padding:5px 1px; }
+    .tabBtn svg { display:none; }
+    .tabPanels { margin-top:7px; }
+    .panelHead { display:none; }
+    #songSearch { min-height:46px; font-size:15px; padding:8px 12px; }
+    #searchMeta { -webkit-line-clamp:1; margin:4px 4px 3px; }
+    .songRow { min-height:52px; }
+    .reqDock { padding:5px; margin-top:5px; }
+    .reqTab { min-height:38px; }
+    .reqList { max-height:56px; }
+    .reqEmpty { padding:3px 4px; font-size:12px; }
+    .reqActions { margin-top:5px; }
+    .reqActions .tbtn { min-height:40px; font-size:12.5px; padding:5px 4px; white-space:nowrap; }
+    .chip { padding:6px 10px; min-height:40px; font-size:12.5px; }
     .setGroup { padding:9px 11px; margin-bottom:8px; }
     .setGroup h3 { margin-bottom:6px; }
-    .chip { padding:6px 10px; font-size:12.5px; }
-    .panelHead { padding-bottom:5px; }
-    .panelHead h2 { font-size:17px; }
-    .panelHead p { display:none; }
-    #playBtn { width:48px; height:48px; min-height:48px; }
-    .iconBtn { width:44px; height:44px; min-height:44px; }
-    .vibe { min-height:50px; }
-    .reqList { max-height:84px; }
+    .subTab { min-height:42px; }
+    .vibe { min-height:48px; padding:6px 9px; }
+    .vibe .vname { font-size:13.5px; }
+    #transport { top:calc(var(--glH) + 6px); gap:6px; padding:4px 8px; width:min(680px,calc(100% - 16px)); }
+    #playBtn { width:44px; height:44px; min-height:44px; font-size:17px; }
+    .iconBtn { width:38px; height:38px; min-height:38px; font-size:15px; }
+    #npSub { display:none; }
+    #npTitle { font-size:14px; }
+    #seek { height:38px; }
+    #tapHint { top:calc(54px + env(safe-area-inset-top, 0px)); padding:6px 36px 7px 12px; }
+    #tapHint .big { font-size:14.5px; }
+    #tapHint .small { display:none; }
+    #menuBtn { min-height:42px; padding:7px 13px; font-size:13.5px; top:8px; }
+    #camTag { top:56px; }
+    #engineTag { top:10px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    #tapHint, #transport, .menuCol { transition:none; }
+    #tapHint, #transport, #menuBtn, .menuCol, #backdrop { transition:none; }
   }
 </style>
 </head>
@@ -415,9 +509,14 @@
         <div id="lowerThird">
           <div class="rule"></div>
           <div id="ltTitle">Für Elise</div>
-          <div id="ltSub">Ludwig van Beethoven · performed by Ludwig van Capy-thoven</div>
+          <div id="ltSub">Ludwig van Beethoven · Ludwig van Capy-thoven</div>
         </div>
         <div id="fpsTag">— fps</div>
+        <div id="tapHint">
+          <div class="big">Ludwig van Capy-thoven is seated</div>
+          <div class="small">Press play — paws on every key.<br>Tap Menu to request a song.</div>
+          <button id="hintClose" aria-label="Dismiss">✕</button>
+        </div>
       </div>
       <div id="titleCard"><div class="card">
         <div id="tcKicker">Now performing</div>
@@ -426,10 +525,6 @@
       </div></div>
       <div id="notesWrap">
         <canvas id="notesCanvas" aria-label="Falling notes and piano keyboard, with Ludwig's paws pressing the keys. Tap the keys to play."></canvas>
-        <div id="tapHint">
-          <div class="big">Ludwig van Capy-thoven is seated</div>
-          <div class="small">Press play — his paws press every key as it sounds.<br>Or request a song; you can also tap the keyboard yourself.</div>
-        </div>
       </div>
     </section>
 
@@ -448,7 +543,17 @@
     </div>
   </main>
 
-  <section class="menuCol" aria-label="Cappyiano menu">
+  <button id="menuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="menuDrawer">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="15.5" rx="5.2" ry="4.4"/><ellipse cx="4.8" cy="10.5" rx="2.1" ry="2.8" transform="rotate(-18 4.8 10.5)"/><ellipse cx="9" cy="6.8" rx="2.2" ry="3" transform="rotate(-6 9 6.8)"/><ellipse cx="15" cy="6.8" rx="2.2" ry="3" transform="rotate(6 15 6.8)"/><ellipse cx="19.2" cy="10.5" rx="2.1" ry="2.8" transform="rotate(18 19.2 10.5)"/></svg>
+    Menu<span id="menuCount"></span>
+  </button>
+  <div id="backdrop"></div>
+  <section class="menuCol" id="menuDrawer" aria-label="Cappyiano menu" aria-hidden="true" inert>
+    <div class="drawerHead">
+      <span class="grab" aria-hidden="true"></span>
+      <span class="drawerTitle">Request a song, or browse</span>
+      <button id="menuClose" aria-label="Close menu">✕</button>
+    </div>
     <nav class="tabBar" role="tablist" aria-label="Menu">
       <button class="tabBtn" role="tab" data-tab="request" aria-selected="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
@@ -617,7 +722,7 @@
             </div>
             <input id="fileInput" type="file" multiple accept=".musicxml,.xml,.mxl,.mid,.midi,.pdf,.png,.jpg,.jpeg,.webp" hidden />
             <div class="rowFlex" style="margin-top:10px">
-              <input id="urlInput" type="url" placeholder="…or paste a sheet-music link (MusicXML / MIDI / PDF, IMSLP, Mutopia, notation apps)" aria-label="Sheet music link" />
+              <input id="urlInput" type="url" placeholder="…or paste a sheet-music link (MusicXML / MIDI / PDF, IMSLP, Mutopia, score sites)" aria-label="Sheet music link" />
               <button class="tbtn" id="fetchUrlBtn">Fetch</button>
             </div>
             <div id="importStatus" aria-live="polite"></div>
@@ -665,7 +770,11 @@
               <summary>Credits &amp; licences</summary>
               <div class="aboutScroll">
     Cappyiano — Ludwig van Capy-thoven, capybara pianist, at the grand piano. Piano samples: Salamander Grand Piano (Yamaha C5, recorded by Alexander Holm), CC BY 3.0, bundled locally — one sample every minor third (repitched at most 3 semitones), loaded and awaited before the first note sounds, with per-note velocity brightness, sustain/half-pedal damper release, una-corda darkening where the capture has it (Turkish March), and a generated concert-hall impulse-response reverb. If sample loading ever fails, a modeled multi-harmonic piano synth takes over and the stage engine tag says so — never chiptune, never silent.<br>
-    Pieces are public-domain classics from score and sequenced-performance MIDI editions (provenance, licenses and performer deviations recorded per piece in the data): the Mutopia Project editions (CC BY / CC BY-SA where noted there); La Campanella and the Heroic Polonaise from Bernd Krueger's piano-midi.de sequenced performance MIDIs, CC BY-SA 3.0 DE (attribution + share-alike), retaining their earlier uniform tempo scaling as recorded per piece. Turkish March is Vital Stahievitch's captured 2002 International Piano-e-Competition Disklavier performance via the ASAP dataset, and Hungarian Rhapsody No. 2 a captured 2015 Piano-e-Competition Disklavier performance via MAESTRO v3.0.0 (performer anonymized by MAESTRO) — both CC BY-NC-SA 4.0, private non-commercial use, credit ASAP / MAESTRO and the Piano-e-Competition. Für Elise and Moonlight Sonata I are APPROXIMATE transcriptions of Deutsche Grammophon recordings by Lang Lang and Wilhelm Kempff respectively, and Gymnopédie No. 1 an APPROXIMATE transcription of Pascal Rogé's Decca recording (410 220-2) — timing and dynamics shape are the performers', note-level data is transcription-estimated with ghost excess stated per piece, not captured MIDI; recording rights remain with label/performer, private use only. Rêverie sequenced by Sylvain Beucler (FreeDink data) from the public-domain IMSLP original edition, CC-BY-SA; Waltz in A Minor from the PDMX dataset (Zenodo 15571083), CC0. Canon in D is the original 3-violins-and-basso scoring played on piano, labelled as such. The Ghibli pieces (Joe Hisaishi; Always With Me by Youmi Kimura) are APPROXIMATE transcriptions of fan-cover videos (AtinPiano, PianiCast, Torby Brand, Sheet Music Boss, SheetMusicBistro, Moisés Nieto arr. Tomohisa Okudo, Easy Piano by MINIBINI, Pan Piano — source recorded per piece in the data). Merry-Go-Round of Life is an easy/simplified arrangement, complete as performed but not the full official arrangement, and is labelled as such, machine-transcribed and QA-cleaned 2026-12-28; the compositions are copyrighted and included for private use only. Imported scores, the request queue and the wishlist stay in this tab only.
+    Pieces are public-domain classics from score and sequenced-performance MIDI editions (provenance, licenses and performer deviations recorded per piece in the data): the Mutopia Project editions (CC BY / CC BY-SA where noted there); La Campanella and the Heroic Polonaise from Bernd Krueger's piano-midi.de sequenced performance MIDIs, CC BY-SA 3.0 DE (attribution + share-alike), retaining their earlier uniform tempo scaling as recorded per piece. Turkish March is Vital Stahievitch's captured 2002 International Piano-e-Competition Disklavier performance via the ASAP dataset, and Hungarian Rhapsody No. 2 a captured 2015 Piano-e-Competition Disklavier performance via MAESTRO v3.0.0 (performer anonymized by MAESTRO) — both CC BY-NC-SA 4.0, private non-commercial use, credit ASAP / MAESTRO and the Piano-e-Competition. Für Elise and Moonlight Sonata I are APPROXIMATE transcriptions of Deutsche Grammophon recordings by Lang Lang and Wilhelm Kempff respectively, and Gymnopédie No. 1 an APPROXIMATE transcription of Pascal Rogé's Decca recording (410 220-2) — timing and dynamics shape are the performers', note-level data is transcription-estimated with ghost excess stated per piece, not captured MIDI; recording rights remain with label/performer, private use only. Rêverie sequenced by Sylvain Beucler (FreeDink data) from the public-domain IMSLP original edition, CC-BY-SA; Waltz in A Minor from the PDMX dataset (Zenodo 15571083), CC0. Canon in D is the original 3-violins-and-basso scoring played on piano, labelled as such. The Ghibli pieces (Joe Hisaishi; Always With Me by Youmi Kimura) are APPROXIMATE transcriptions of fan-cover videos (AtinPiano, PianiCast, Torby Brand, Sheet Music Boss, SheetMusicBistro, Moisés Nieto arr. Tomohisa Okudo, Easy Piano by MINIBINI, Pan Piano — source recorded per piece in the data). Merry-Go-Round of Life is an easy/simplified arrangement, complete as performed but not the full official arrangement, and is labelled as such, machine-transcribed and QA-cleaned 2026-12-28; the compositions are copyrighted and included for private use only. Imported scores, the request queue and the wishlist stay in this tab only.<br><br>
+    One Summer's Day (Joe Hisaishi) — sheet-music sources supplied for reference:
+    <a href="https://musescore.com/user/35179517/scores/31866893" target="_blank" rel="noopener">MuseScore score</a> ·
+    <a href="https://pianofingers.vn/wp-content/uploads/2021/06/joe-hisaishi_one-summer-s-day-from-spirited-away_piano-solo.pdf" target="_blank" rel="noopener">PianoFingers PDF</a> ·
+    <a href="https://www.scribd.com/document/674009411/260281278-One-Summer-s-Day-Piano-Sheet" target="_blank" rel="noopener">Scribd sheet</a>.
   </div>
             </details>
           </div>
@@ -1533,7 +1642,7 @@ function concertAdvance(){
 function wireConcert(){
   $("concertBtn").addEventListener("click",function(){
     if(state.concert.on){ stopConcert(); pausePlayback(); }
-    else startConcert();
+    else { startConcert(); closeMenu(); }
   });
   $("nextBtn").addEventListener("click",function(){ skipToNext(); });
   $("orderSel").addEventListener("change",function(e){
@@ -1680,6 +1789,7 @@ function addRequest(piece, playNext){
     state.concert.nowRequest=piece;
     selectPiece(piece,true);
     setRequestStatus("Now playing your request: "+piece.title+" — Ludwig van Capy-thoven.");
+    closeMenu();
     return;
   }
   if(playNext) state.requests.unshift(piece); else state.requests.push(piece);
@@ -1758,6 +1868,8 @@ function renderRequests(){
   if(qc) qc.textContent=state.requests.length?"("+state.requests.length+")":"";
   if(wc) wc.textContent=state.wishlist.length?"("+state.wishlist.length+")":"";
   if(tc){ tc.textContent=state.requests.length; tc.className="tabCount"+(state.requests.length?" on":""); }
+  var mc=$("menuCount");
+  if(mc){ mc.textContent=state.requests.length; mc.className=state.requests.length?"on":""; }
   q.hidden=state.reqTab!=="queue";
   w.hidden=state.reqTab!=="wishlist";
   document.querySelectorAll(".reqTab").forEach(function(b){
@@ -1815,6 +1927,7 @@ function wireRequests(){
   $("playRequestsBtn").addEventListener("click",function(){
     if(state.concert.on){ if(state.requests.length) concertAdvance(); }
     else startConcert();
+    closeMenu();
   });
   $("skipRequestBtn").addEventListener("click",function(){ skipToNext(); });
   $("clearRequestsBtn").addEventListener("click",function(){
@@ -1836,7 +1949,7 @@ function skipToNext(){
 }
 
 /* ---------------- Audio: sampled grand + modeled fallback ----------------
-   Salamander Grand Piano (Yamaha C5) samples are bundled with the site,
+   Salamander Grand Piano (Yamaha C5) samples are bundled in assets/piano,
    one every minor third, repitched at playback. Velocity shapes gain and
    brightness (lowpass). A generated stereo impulse response gives the hall.
    If samples cannot load, a multi-harmonic inharmonic synth with hammer
@@ -1852,7 +1965,14 @@ var AudioEngine = {
     if(this.ctx){ if(this.ctx.state==="suspended") this.ctx.resume(); return this.ctx; }
     var AC = window.AudioContext || window.webkitAudioContext;
     if(!AC) return null;
-    var ctx = this.ctx = new AC();
+    /* latencyHint "playback": a concert player does not need a tiny
+       interactive buffer, and on Android the small default buffer
+       underruns (crackle/static) while the GPU is busy rendering the
+       hall. Output latency is measured and compensated in
+       currentSec(), so sync is unaffected. */
+    var ctx;
+    try{ ctx = this.ctx = new AC({latencyHint:"playback"}); }
+    catch(e){ ctx = this.ctx = new AC(); }
     /* Gentler glue + a real limiter (sound fix): the old -16dB/4:1
        compressor pumped continuously on dense pedalled texture and
        there was no ceiling. */
@@ -1867,10 +1987,15 @@ var AudioEngine = {
     this.master.connect(comp);
     this.dry = ctx.createGain(); this.dry.gain.value=0.82; this.dry.connect(this.master);
     this.convolver = ctx.createConvolver();
-    this.convolver.buffer = this.makeIR(2.4, 2.9);
-    /* Wet 0.5 -> 0.22: the old unity-send/0.5-return hall washed fast
-       passagework (Turkish March) into blur. */
-    this.wet = ctx.createGain(); this.wet.gain.value=0.22;
+    this.convolver.buffer = this.makeIR(2.2, 3.4);
+    /* Reverb send/return (static fix): voices used to send unity into
+       a bright noise IR and return at 0.22, so the hall tail sat only
+       ~13dB under the dry piano and read as white static in quiet,
+       sparse pieces (Gymnopédie). Send 0.55, return 0.15, darker IR
+       below: the hall is still there, the hiss is not. */
+    this.send = ctx.createGain(); this.send.gain.value=0.55;
+    this.send.connect(this.convolver);
+    this.wet = ctx.createGain(); this.wet.gain.value=0.15;
     this.convolver.connect(this.wet); this.wet.connect(this.master);
     return ctx;
   },
@@ -1882,9 +2007,11 @@ var AudioEngine = {
       for(var i=0;i<len;i++){
         var t=i/len;
         var noise=(Math.random()*2-1)*Math.pow(1-t,decay);
-        /* progressively darken the tail, like a real hall */
-        var a=0.55-0.45*t; lp += a*(noise-lp);
-        d[i]=lp*(1+0.6*Math.exp(-i/(rate*0.012))); /* early reflections lift */
+        /* Darken hard: a real hall tail loses HF fast. The old
+           0.55->0.10 sweep kept 1-4kHz noise energy in the tail,
+           audible as static between quiet chords. */
+        var a=0.30-0.255*t; lp += a*(noise-lp);
+        d[i]=lp*(1+0.25*Math.exp(-i/(rate*0.012))); /* early reflections lift */
       }
     }
     return buf;
@@ -2019,7 +2146,7 @@ var AudioEngine = {
     fc=Math.max(fc, Math.min(f0*3,12000));
     fc*=Math.exp(-1.1*unaCorda);
     bright.frequency.value=clamp(fc, 500, 15000);
-    gain.connect(bright); bright.connect(this.dry); bright.connect(this.convolver);
+    gain.connect(bright); bright.connect(this.dry); bright.connect(this.send);
     var level=Math.pow(vel,1.35)*0.9*(1-0.35*unaCorda);
     /* Damper: restriking a pitch silences its previous string first,
        like a real piano — no same-pitch pile-up in repeated-note passages. */
@@ -2053,7 +2180,8 @@ var AudioEngine = {
       var src=ctx.createBufferSource();
       src.buffer=this.buffers[sampleMidi];
       src.playbackRate.value=Math.pow(2,(midi-sampleMidi)/12);
-      gain.gain.setValueAtTime(level, when);
+      gain.gain.setValueAtTime(0.0001, when);
+      gain.gain.linearRampToValueAtTime(level, when+0.003);
       src.connect(gain); src.start(when);
       voice.sources.push(src);
       src.onended=function(){ delete AudioEngine.voices[id]; };
@@ -2122,7 +2250,7 @@ var AudioEngine = {
     try{
       g.cancelScheduledValues(at);
       g.setValueAtTime(Math.max(voice.level||0.0001,0.0001), at);
-      g.exponentialRampToValueAtTime(0.0006, at+fade);
+      g.exponentialRampToValueAtTime(0.0002, at+fade);
     }catch(e){}
     voice.sources.forEach(function(s){ try{ s.stop(at+fade+0.15); }catch(e){} });
   },
@@ -2266,7 +2394,7 @@ function renderLibrary(){
     b.children[1].children[1].textContent=p.composer+" · "+pieceVibeLabels(p).join(", ");
     b.children[2].children[0].textContent=fmtTime(p.totalBeats*60/p.bpm);
     b.children[2].children[2].textContent=badgeText;
-    b.addEventListener("click",function(){ selectPiece(p,true); });
+    b.addEventListener("click",function(){ selectPiece(p,true); closeMenu(); });
     lib.appendChild(b);
   });
 }
@@ -2296,7 +2424,7 @@ function play(){
     state.playing=true;
     state.startCtx=performance.now()/1000;
     $("playBtn").textContent="❚❚";
-    $("tapHint").style.opacity="0";
+    hideHint();
     return;
   }
   if(state.playing) return;
@@ -2308,7 +2436,7 @@ function play(){
     state.playing=true;
     state.startCtx=ctx.currentTime+0.06;
     $("playBtn").textContent="❚❚";
-    $("tapHint").style.opacity="0";
+    hideHint();
     AudioEngine.startScheduler(state.offsetSec);
   };
   /* Never start on the modeled synth silently (Turkish March sound
@@ -2391,7 +2519,7 @@ function layoutKeys(){
   kb.w=Math.max(280,rect.width); kb.h=Math.max(150,rect.height);
   notesCanvas.width=Math.round(kb.w*kb.dpr);
   notesCanvas.height=Math.round(kb.h*kb.dpr);
-  kb.keyH=clamp(kb.h*0.32, 56, 168);
+  kb.keyH=clamp(kb.h*0.36, 62, 172);
   kb.keyTop=kb.h-kb.keyH;
   var ww=kb.w/kb.whiteCount, wi=0;
   kb.layout={};
@@ -2445,9 +2573,11 @@ function drawCapyPaws(c,t){
     var x=pawScreenX(pose.z);
     var press=clamp(pose.press,0,1), hover=1-press;
     var black=pose.y>1.16;
-    var tipY=kb.keyTop+kb.keyH*(black?0.26:0.44)-hover*kb.keyH*0.20;
-    tipY=Math.max(tipY,kb.keyTop+7);
-    var pawW=clamp(ww*4.4,54,98)*(1-hover*0.07);
+    var tipY=kb.keyTop+kb.keyH*(black?0.10:0.18)-hover*kb.keyH*0.14;
+    tipY=Math.max(tipY,kb.keyTop+6);
+    /* paw body + pad must fit above the canvas bottom at full press */
+    var pawCap=(kb.h-8-(kb.keyTop+kb.keyH*0.18))/1.14;
+    var pawW=Math.max(40,Math.min(clamp(ww*4.6,56,104),pawCap))*(1-hover*0.07);
     var pawL=pawW*1.16;
     var spanPx=clamp(pose.span,0,0.45)/0.0245*ww;
     var spread=1+clamp(spanPx/Math.max(pawW,1),0,1.4)*0.85;
@@ -3628,7 +3758,7 @@ function buildAudience(scene){
     0x33555e,0x9a7a4a,0x5e3a2e,0x46586e,0x74604a];
   var seatCols=[0x6e2434,0x7d2c3c,0x5e1f2e,0x84384a];
   for(var r=0;r<rows;r++){
-    var z=4.55+r*0.72, platform=r*0.28;
+    var z=4.28+r*0.68, platform=r*0.28;
     /* raked platform step + gold nosing */
     var step=new THREE.Mesh(new THREE.BoxGeometry(9.8,platform+0.24,0.82),
       new THREE.MeshStandardMaterial({color:0x3a2617,roughness:0.8}));
@@ -4125,15 +4255,16 @@ function resizeGL(){
   GL.renderer.setSize(w,h,false);
   if(GL.composer) GL.composer.setSize(w,h);
   GL.camera.aspect=w/h;
-  GL.camera.fov=w<h?54:42;
+  var asp=w/h;
+  GL.camera.fov=asp>=2.6?31:asp>=2.1?34:asp>=1.6?38:asp>=1.25?42:asp>=1.0?46:asp>=0.8?50:54;
   GL.camera.updateProjectionMatrix();
 }
 var CAMERAS={
-  wide:{pos:[-2.95,2.58,6.42],tgt:[-0.55,0.95,0.5],label:"Wide · Audience"},
+  wide:{pos:[-2.78,2.60,5.92],tgt:[-0.60,0.94,0.40],label:"Wide · Audience"},
   side:{pos:[-0.82,1.66,2.62],tgt:[-1.52,1.04,0.55],label:"Ludwig Close-up"},
   keys:{pos:[-2.85,2.95,2.55],tgt:[-1.42,0.98,0.25],label:"Over the Keys · Paws"},
   hall:{pos:[6.8,4.6,7.6],tgt:[-0.3,1.3,-0.6],label:"Hall"},
-  crowd:{pos:[0.32,2.42,7.78],tgt:[-1.38,1.02,0.45],label:"Crowd POV"}
+  crowd:{pos:[0.28,2.34,7.05],tgt:[-1.38,1.02,0.45],label:"Crowd POV"}
 };
 function setCamera(name){
   state.camera=name;
@@ -4564,7 +4695,7 @@ function handleFile(file){
   if(/\.pdf$/.test(lower)){
     importStatus("Received PDF <b>"+escapeHtml(name)+"</b> ("+Math.round(file.size/1024)+" KB). "+
       "PDF pages need OMR to become notes, and that recognition engine is not bundled here (see the note below) — "+
-      "nothing was faked. If this PDF came from Finale/Sibelius/Dorico, export MusicXML or MIDI from the same score and drop it in.");
+      "nothing was faked. If this PDF came from a notation app (Finale/Sibelius/Dorico), export MusicXML or MIDI from the same score and drop it in.");
     return Promise.resolve();
   }
   return Promise.reject(new Error("Unsupported file type: "+name));
@@ -4730,6 +4861,31 @@ function renderChecklist(){
   }).join("");
 }
 
+/* ---------------- Show chrome: hint card + menu drawer ---------------- */
+var hintTimer=null;
+function hideHint(){
+  clearTimeout(hintTimer);
+  var h=$("tapHint"); if(h) h.classList.add("gone");
+}
+function showHint(){
+  var h=$("tapHint"); if(!h) return;
+  h.classList.remove("gone");
+  clearTimeout(hintTimer);
+  hintTimer=setTimeout(hideHint,6500);
+}
+function setMenu(open){
+  var drawer=$("menuDrawer"), b=$("menuBtn");
+  if(open&&drawer){ drawer.removeAttribute("inert"); drawer.setAttribute("aria-hidden","false"); }
+  document.body.classList.toggle("menu-open",!!open);
+  if(b) b.setAttribute("aria-expanded",open?"true":"false");
+  if(open){ var c=$("menuClose"); if(c) c.focus({preventScroll:true}); }
+  else{
+    if(b) b.focus({preventScroll:true});
+    if(drawer){ drawer.setAttribute("aria-hidden","true"); drawer.setAttribute("inert",""); }
+  }
+}
+function closeMenu(){ if(document.body.classList.contains("menu-open")) setMenu(false); }
+
 /* ---------------- Wiring ---------------- */
 function setTab(name){
   state.tab=name;
@@ -4751,6 +4907,19 @@ function setSubTab(name){
   if(name==="import") drawRoll();
 }
 function wire(){
+  $("menuBtn").addEventListener("click",function(){
+    setMenu(!document.body.classList.contains("menu-open"));
+  });
+  $("menuClose").addEventListener("click",closeMenu);
+  $("backdrop").addEventListener("click",closeMenu);
+  $("hintClose").addEventListener("click",hideHint);
+  $("tapHint").addEventListener("click",function(e){
+    if(e.target.id!=="hintClose") hideHint();
+  });
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape") closeMenu();
+  });
+  showHint();
   document.querySelectorAll(".tabBtn").forEach(function(b){
     b.addEventListener("click",function(){ setTab(b.dataset.tab); });
   });
@@ -4786,7 +4955,8 @@ function wire(){
   });
   $("volume").addEventListener("input",function(e){
     state.volume=e.target.value/100;
-    if(AudioEngine.master) AudioEngine.master.gain.value=state.volume;
+    if(AudioEngine.master&&AudioEngine.ctx)
+      AudioEngine.master.gain.setTargetAtTime(state.volume,AudioEngine.ctx.currentTime,0.03);
   });
   $("simLevel").addEventListener("change",function(e){
     state.sim=e.target.value; applySimLevel();
@@ -4917,9 +5087,9 @@ function frame(now){
     }
     else{
     pausePlayback(); state.offsetSec=0; updateSeekUI();
-    $("tapHint").style.opacity="1";
     $("tapHint").querySelector(".big").textContent="Bravo";
-    $("tapHint").querySelector(".small").textContent="Encore? Press play, or choose another piece from the programme.";
+    $("tapHint").querySelector(".small").textContent="Encore? Press play, or tap Menu to choose another piece.";
+    showHint();
     }
   }
   if(state.playing&&document.activeElement!==$("seek")) updateSeekUI();
