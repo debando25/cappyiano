@@ -898,9 +898,10 @@
               <span class="legendDot" style="background:#ffb340"></span>Right paw
               <span class="legendDot" style="background:#38bdf8"></span>Left paw
               — his paws press the exact keys, on stage and on the falling-notes keyboard.
-              Dynamic zoom holds one keyboard framing for as long as it can. It only
-              glides — ahead of time — when most upcoming notes would leave the
-              keyboard; a lone low or high note won't drag it around.
+              Dynamic zoom holds one keyboard framing for as long as it can, and
+              every key being played is always on screen: it glides — ahead of
+              time, before the note starts falling — whenever any upcoming note,
+              even a lone low or high one, would otherwise leave the keyboard.
             </p>
           </div>
           <div class="setGroup">
@@ -4756,7 +4757,7 @@ function updateSeekUI(){
 var notesCanvas=$("notesCanvas"), nctx=notesCanvas.getContext("2d");
 var kb={lo:36,hi:84,whiteCount:0,layout:{},w:0,h:0,keyTop:0,keyH:0,dpr:1,
   camL:0,camR:52,fitL:0,fitR:52,camInit:false,_camAt:0,_camT:null,
-  holdL:0,holdR:52,_anim:null,_cand:null,_candSince:0,_candMissSince:null,
+  holdL:0,holdR:52,_anim:null,
   _lastMoveT:-Infinity,_decideAt:0,_posL:null,_posR:null};
 /* White-key coordinates: a white key m spans [pos,pos+1]; a black
    key sits on the boundary pos between its white neighbours. The
@@ -4773,19 +4774,35 @@ function keyEdgeHi(m){ return WHITE_POS[m]+(isBlack(m)?0.31:1); }
 var manualActive={}; /* midi -> hand colour while user taps */
 var sparkles=[];
 var LOOKAHEAD=PIECE_LEAD_IN; /* seconds of fall = lead-in scroll */
-/* Keyboard camera policy (Derek: it was moving too often). The
-   framing is HELD, not continuously refit: one octave-aligned
-   window stays put until most upcoming notes would fall outside
-   it for a sustained passage, and even then only after a minimum
-   hold. A lone low/high outlier never drags the keyboard. */
+/* Keyboard camera policy (Derek, two orders that compose):
+   1. GUARANTEE: every key that is sounding or falling is on
+      screen, fully, at all times — no exceptions for outliers.
+      The camera looks LOOKAHEAD+glide ahead, so a glide is
+      anticipation: it finishes before the note it makes room
+      for even enters the falling zone.
+   2. HOLD: subject to (1), one framing stays put as long as
+      possible. No move while the held window covers everything
+      imminent; a forced move is planned over the next ~10s
+      (central/majority range) so the new framing holds. A stray
+      one-off note zooms the window out just enough to catch it
+      (exact span, half a key of margin — never flush to the
+      edge), then it zooms back in once a narrower framing
+      would cover every note for a long stretch. When all the
+      keys being played are bunched together, the centre of the
+      bunch is centred on screen. The old majority trigger —
+      move only when most upcoming notes leave the window — is
+      retired: it clipped the minority hand (La Campanella's
+      left hand sat half off the left edge). Majority now only
+      shapes where a forced move lands, never whether a played
+      key is visible. */
 var KB_CAM={
   minSpan:28,        /* white keys in the held framing (~4 octaves) */
   minSpanNarrow:21,  /* narrow screens: keep keys readable */
-  triggerAhead:3.0,  /* majority judged over LOOKAHEAD+this (~5.6s) */
-  planAhead:10.5,    /* a new framing is planned over ~10s so it holds */
-  minHold:6,         /* seconds of music between moves */
-  emergencyHold:2.5, /* only if >=80% of upcoming notes are outside */
-  sustain:1.1        /* a needed move must stay needed this long */
+  margin:0.5,        /* white-key units of breathing room per side */
+  planAhead:10.5,    /* forced moves planned over ~10s so they hold */
+  glideLead:2.3,     /* look this far past the fall zone for moves */
+  zoomInHold:3.5,    /* min seconds of music before zooming back in */
+  zoomInCover:12     /* narrower window must cover this many sec */
 };
 var HAND_COLORS=["#ffb340","#38bdf8"];
 var HAND_COLORS_DARK=["#c47b12","#1d7fb8"];
@@ -4808,8 +4825,8 @@ function buildKeyboardLayout(){
   kb.whiteCount=whites;
   kb.fitL=kb.whiteStart; kb.fitR=kb.whiteStart+whites;
   kb.camL=kb.holdL=kb.fitL; kb.camR=kb.holdR=kb.fitR;
-  kb.camInit=false; kb._camT=null; kb._anim=null; kb._cand=null;
-  kb._candMissSince=null; kb._lastMoveT=-Infinity; kb._posL=null;
+  kb.camInit=false; kb._camT=null; kb._anim=null;
+  kb._lastMoveT=-Infinity; kb._posL=null;
   layoutKeys();
 }
 function layoutKeys(){
@@ -4843,58 +4860,86 @@ function positionKeys(){
     }
   }
 }
-/* Dynamic keyboard camera (Derek): hold one framing for as long
-   as possible. The window is octave-aligned and its zoom never
-   shrinks mid-piece (it only ever widens, so moves get rarer as
-   a piece goes on). It glides to a new framing only when ALL of
-   these hold: half or more of upcoming notes (sounding + falling +
-   a few seconds beyond) would land outside the held window, at
-   least three of them (never a single outlier), that need stays
-   true for a sustained stretch, and the current framing has been
-   held for the minimum hold. The majority test flips a couple of
-   seconds before a register shift actually arrives, so the glide
-   is anticipation, not catch-up: it finishes before the first
-   out-of-window note lands. Full-88 mode is a fixed keyboard. */
+/* Dynamic keyboard camera. Invariant: the animated window
+   [camL,camR] always fully covers every sounding/falling key.
+   It holds by construction — a glide's destination covers
+   everything sounding/falling now plus everything about to
+   fall, the glide is timed to finish before that next batch
+   enters the fall zone, and both glide endpoints cover the
+   current batch, so every intermediate frame does too. Full-88
+   mode is a fixed keyboard. */
 function kbSpanFloor(){
   var floor=(kb.w&&kb.w<520)?KB_CAM.minSpanNarrow:KB_CAM.minSpan;
   return Math.min(floor,kb.fitR-kb.fitL);
 }
-/* Smallest octave-step window covering [reqL,reqR] with breathing
-   room, never narrower than spanFloor (the current zoom). */
-function kbQuantizeWindow(reqL,reqR,spanFloor){
+/* Does [L,R] show [reqL,reqR] fully, with breathing room?
+   Margin is waived only where the window already sits at the
+   piece's own edge and cannot give more. */
+function kbCovers(L,R,reqL,reqR){
+  var mL=(L<=kb.fitL+0.001)?0:KB_CAM.margin;
+  var mR=(R>=kb.fitR-0.001)?0:KB_CAM.margin;
+  return L<=reqL-mL+0.001&&R>=reqR+mR-0.001;
+}
+/* Window at spanWanted, widened only as far as coverage
+   demands — a stray one-off zooms out just enough to catch it
+   with margin, no octave-step overshoot — that FULLY covers
+   [reqL,reqR]. When the requirement is bunched (slack in the
+   window), its centre is centred on screen exactly; when it
+   fills the window, an octave-aligned left edge is preferred
+   among positions that still cover. Coverage is exact, never
+   scored-and-hoped: the left edge is clamped into the
+   feasible interval. */
+function kbWindowFor(reqL,reqR,spanWanted){
   var fitSpan=kb.fitR-kb.fitL;
   if(fitSpan<=0) return [kb.fitL,kb.fitR];
-  var span=Math.max(spanFloor||0,kbSpanFloor());
-  var need=(reqR-reqL)+1.2;
-  while(span<need&&span<fitSpan) span+=7;
-  span=Math.min(span,fitSpan);
-  var maxL=kb.fitR-span;
-  var idealL=clamp((reqL+reqR)/2-span/2,kb.fitL,maxL);
-  var bestL=kb.fitL,bestScore=Infinity;
-  for(var L=kb.fitL;L<=maxL+0.001;L+=7){
-    var candL=Math.min(L,maxL);
-    var overflow=Math.max(0,candL+0.6-reqL)+
-      Math.max(0,reqR-(candL+span-0.6));
-    var score=overflow*10+Math.abs(candL-idealL);
-    if(score<bestScore){ bestScore=score; bestL=candL; }
-    if(candL>=maxL) break;
+  var need=(reqR-reqL)+KB_CAM.margin*2;
+  var span=Math.min(fitSpan,
+    Math.max(spanWanted||0,kbSpanFloor(),need));
+  var loBound=Math.max(kb.fitL,reqR+KB_CAM.margin-span);
+  var hiBound=Math.min(reqL-KB_CAM.margin,kb.fitR-span);
+  if(loBound>hiBound) return [kb.fitL,kb.fitR];
+  var ideal=clamp((reqL+reqR)/2-span/2,loBound,hiBound);
+  if(need<=span-4) return [ideal,ideal+span]; /* bunched: centred */
+  var bestL=ideal,bestDist=Infinity;
+  for(var L=kb.fitL;L<=kb.fitR-span+0.001;L+=7){
+    var candL=Math.min(L,kb.fitR-span);
+    if(candL>=loBound-0.001&&candL<=hiBound+0.001){
+      var d=Math.abs(candL-ideal);
+      if(d<bestDist){ bestDist=d; bestL=candL; }
+    }
+    if(candL>=kb.fitR-span) break;
   }
   return [bestL,bestL+span];
 }
-/* Note edges [lo,hi,onset] for notes ending after t-0.05 (or, with
-   futureOnly, starting after t) with onset up to horizonEnd. */
-function kbCollectEdges(t,horizonEnd,futureOnly){
+/* Note edges [lo,hi,onset] for notes with onset in
+   (onsetAfter,onsetUpTo] still sounding/falling at t. */
+function kbCollectEdges(t,onsetAfter,onsetUpTo){
   var edges=[];
   for(var i=noteWindowStart(t);i<timedNotes.length;i++){
     var n=timedNotes[i];
-    if(n[1]>horizonEnd) break;
-    if(futureOnly?(n[1]<=t):(n[1]+n[2]<=t-0.05)) continue;
+    if(n[1]>onsetUpTo) break;
+    if(n[1]<=onsetAfter||n[1]+n[2]<=t-0.05) continue;
     edges.push([keyEdgeLo(n[0]),keyEdgeHi(n[0]),n[1]]);
   }
   return edges;
 }
-/* Central range of a set of edges: the outer ~8% on each side are
-   outliers and do not size the window. */
+function kbEdgeRange(edges){
+  if(!edges.length) return null;
+  var lo=Infinity,hi=-Infinity;
+  for(var i=0;i<edges.length;i++){
+    if(edges[i][0]<lo) lo=edges[i][0];
+    if(edges[i][1]>hi) hi=edges[i][1];
+  }
+  return [lo,hi];
+}
+function kbUnionRange(a,b){
+  if(!a) return b;
+  if(!b) return a;
+  return [Math.min(a[0],b[0]),Math.max(a[1],b[1])];
+}
+/* Central range of a set of edges: the outer ~8% on each side
+   are outliers and do not size the planned window (they still
+   force their own move when their turn comes — see guarantee). */
 function kbPctRange(edges){
   var los=[],his=[],i;
   for(i=0;i<edges.length;i++){ los.push(edges[i][0]); his.push(edges[i][1]); }
@@ -4903,92 +4948,73 @@ function kbPctRange(edges){
   var n=edges.length;
   return [los[Math.floor(0.08*(n-1))],his[Math.ceil(0.92*(n-1))]];
 }
-function kbOutsideCount(edges,L,R){
-  var out=0,firstOut=Infinity;
-  for(var i=0;i<edges.length;i++){
-    if(edges[i][0]<L-0.02||edges[i][1]>R+0.02){
-      out++;
-      if(edges[i][2]<firstOut) firstOut=edges[i][2];
-    }
-  }
-  return {outside:out,firstOutside:firstOut};
+function kbFirstUncovered(edges,L,R){
+  var first=Infinity;
+  for(var i=0;i<edges.length;i++)
+    if(!kbCovers(L,R,edges[i][0],edges[i][1])&&edges[i][2]<first)
+      first=edges[i][2];
+  return first;
 }
-/* Plan a framing over the next ~10s, so the window we settle on
-   is one that can hold, not one fitted to the next bar. In
-   silence, frame the next entrance; with nothing coming, the
-   whole piece. */
-function kbPlanWindow(t,spanFloor){
-  var edges=kbCollectEdges(t,t+KB_CAM.planAhead,false);
-  if(!edges.length){
+/* Where a forced move lands: must cover req (everything
+   sounding, falling and about to fall), and — if it costs at
+   most one extra octave of span — the central range of the
+   next ~10s too, so the new framing holds instead of chasing
+   the music bar by bar. */
+function kbDestination(t,req,spanWanted){
+  var winReq=kbWindowFor(req[0],req[1],spanWanted);
+  var planEdges=kbCollectEdges(t,-Infinity,t+KB_CAM.planAhead);
+  if(planEdges.length>=6){
+    var withPlan=kbUnionRange(req,kbPctRange(planEdges));
+    var winPlan=kbWindowFor(withPlan[0],withPlan[1],spanWanted);
+    /* Planning ahead never decentres a bunched bunch: if every
+       key being played is clustered, it stays centred and the
+       spread-out passage reframes itself when it arrives. */
+    var bunched=(req[1]-req[0])+KB_CAM.margin*2<=
+      (winReq[1]-winReq[0])-4;
+    var decentred=Math.abs(
+      (winPlan[0]+winPlan[1])/2-(req[0]+req[1])/2)>2.5;
+    if(winPlan[1]-winPlan[0]<=(spanWanted||kbSpanFloor())+7.01&&
+       !(bunched&&decentred))
+      return winPlan;
+  }
+  return winReq;
+}
+/* Framing for a snap (piece start, seek, mode switch): cover
+   everything sounding/falling/about-to-fall at the tightest
+   zoom; in silence, frame the next entrance. */
+function kbPlanWindow(t){
+  var req=kbUnionRange(
+    kbEdgeRange(kbCollectEdges(t,-Infinity,t+LOOKAHEAD)),
+    kbEdgeRange(kbCollectEdges(t,t+LOOKAHEAD,
+      t+LOOKAHEAD+KB_CAM.glideLead)));
+  if(!req){
     var first=null;
     for(var i=noteWindowStart(t);i<timedNotes.length;i++){
       if(timedNotes[i][1]>t+20) break;
       if(timedNotes[i][1]>t){ first=timedNotes[i][1]; break; }
     }
     if(first===null) return [kb.fitL,kb.fitR];
-    edges=kbCollectEdges(t,first+5,true);
-    if(!edges.length) return [kb.fitL,kb.fitR];
+    req=kbEdgeRange(kbCollectEdges(t,t,first+5));
+    if(!req) return [kb.fitL,kb.fitR];
   }
-  var r=kbPctRange(edges);
-  return kbQuantizeWindow(r[0],r[1],spanFloor);
-}
-/* Is a move genuinely needed? Only if half or more of upcoming
-   notes would land outside the held window (exactly half counts:
-   a whole hand clipped at the edge is not an outlier). Sparse passages and
-   silences are judged on the next entrance cluster instead, so
-   one or two stray notes never trigger anything. */
-function kbMoveNeed(t){
-  var edges=kbCollectEdges(t,t+LOOKAHEAD+KB_CAM.triggerAhead,false);
-  var st=kbOutsideCount(edges,kb.holdL,kb.holdR);
-  if(edges.length>=3&&st.outside>=3&&st.outside/edges.length>=0.5)
-    return {edges:edges,outside:st.outside,total:edges.length,
-      firstOutside:st.firstOutside};
-  if(edges.length>=3) return null;
-  var first=null;
-  for(var i=noteWindowStart(t);i<timedNotes.length;i++){
-    if(timedNotes[i][1]>t+9) break;
-    if(timedNotes[i][1]>t){ first=timedNotes[i][1]; break; }
-  }
-  if(first===null) return null;
-  var cluster=kbCollectEdges(t,first+4.5,true);
-  var cs=kbOutsideCount(cluster,kb.holdL,kb.holdR);
-  if(cluster.length>=3&&cs.outside>=3&&cs.outside/cluster.length>=0.5)
-    return {edges:cluster,outside:cs.outside,total:cluster.length,
-      firstOutside:cs.firstOutside};
-  return null;
-}
-/* Where to go: the long-horizon plan if it covers most of the
-   notes that need it, else a window fitted to those notes, else
-   (a passage wider than any held zoom) the whole piece range,
-   after which the keyboard never needs to move again. */
-function kbCandidateWindow(t,need){
-  var holdSpan=kb.holdR-kb.holdL;
-  var planned=kbPlanWindow(t,holdSpan);
-  var covered=need.total-
-    kbOutsideCount(need.edges,planned[0],planned[1]).outside;
-  if(covered/need.total>=0.6) return planned;
-  var r=kbPctRange(need.edges);
-  var direct=kbQuantizeWindow(r[0],r[1],holdSpan);
-  var covered2=need.total-
-    kbOutsideCount(need.edges,direct[0],direct[1]).outside;
-  if(covered2/need.total>0.5) return direct;
-  return [kb.fitL,kb.fitR];
+  return kbDestination(t,req,kbSpanFloor());
 }
 function kbSnapWindow(win,t){
   kb.camL=kb.holdL=win[0]; kb.camR=kb.holdR=win[1];
-  kb._anim=null; kb._cand=null; kb._candSince=0; kb._candMissSince=null;
-  kb._lastMoveT=t; kb.camInit=true; kb._decideAt=0;
+  kb._anim=null; kb._lastMoveT=t; kb.camInit=true; kb._decideAt=0;
 }
-function kbCommitWindow(win,t,nowMs){
+function kbGlideMs(fromL,fromR,toL,toR){
+  var dist=Math.max(Math.abs(toL-fromL),Math.abs(toR-fromR));
+  return clamp(1000+dist*70,1100,1900);
+}
+function kbCommitWindow(win,t,nowMs,durMs){
   kb.holdL=win[0]; kb.holdR=win[1];
-  kb._cand=null; kb._candSince=0; kb._candMissSince=null;
   kb._lastMoveT=t;
-  if(reducedMotion()){
+  if(reducedMotion()||!(durMs>0)){
     kb.camL=win[0]; kb.camR=win[1]; kb._anim=null; return;
   }
-  var dist=Math.max(Math.abs(win[0]-kb.camL),Math.abs(win[1]-kb.camR));
   kb._anim={fromL:kb.camL,fromR:kb.camR,toL:win[0],toR:win[1],
-    startMs:nowMs,durMs:clamp(1150+dist*80,1250,1900)};
+    startMs:nowMs,durMs:durMs};
 }
 function kbAdvanceAnim(nowMs){
   if(!kb._anim) return;
@@ -5012,7 +5038,7 @@ function updateKbCamera(t,nowMs){
   if(state.kbMode==="full"){
     if(kb.camL!==0||kb.camR!==52||kb._anim){
       kb.camL=kb.holdL=0; kb.camR=kb.holdR=52;
-      kb._anim=null; kb._cand=null; kb._candMissSince=null;
+      kb._anim=null;
     }
     kb.camInit=true; kb._camAt=nowMs; kb._camT=t;
     kbSyncKeys();
@@ -5022,51 +5048,67 @@ function updateKbCamera(t,nowMs){
   kb._camAt=nowMs; kb._camT=t;
   if(jumped){
     /* piece start, seek, mode switch: frame where we are, then hold */
-    kbSnapWindow(kbPlanWindow(t,0),t);
+    kbSnapWindow(kbPlanWindow(t),t);
     kbSyncKeys();
     return;
   }
   kbAdvanceAnim(nowMs);
-  /* Decisions are throttled and only made while playing: pausing
-     or scrubbing never starts a move. */
-  if(state.playing&&nowMs-(kb._decideAt||0)>=90){
+  if(nowMs-(kb._decideAt||0)>=60){
     kb._decideAt=nowMs;
-    var need=kbMoveNeed(t);
-    if(!need){
-      /* brief dip below majority does not reset the sustained
-         timer; a real return inside cancels the pending move */
-      if(kb._cand){
-        if(kb._candMissSince===null) kb._candMissSince=t;
-        else if(t-kb._candMissSince>0.8){
-          kb._cand=null; kb._candSince=0; kb._candMissSince=null;
+    var must=kbEdgeRange(kbCollectEdges(t,-Infinity,t+LOOKAHEAD));
+    if(must&&!kbCovers(kb.camL,kb.camR,must[0],must[1])){
+      /* GUARANTEE, present tense. Anticipation below should make
+         this unreachable during play; it covers small seeks,
+         scrubs and paused jumps. Snap, don't glide — a key
+         already sounding off-screen is the bug itself. */
+      var reqNow=kbUnionRange(must,kbEdgeRange(kbCollectEdges(t,
+        t+LOOKAHEAD,t+LOOKAHEAD+KB_CAM.glideLead)));
+      kbSnapWindow(kbDestination(t,reqNow,kb.holdR-kb.holdL),t);
+    }else if(state.playing){
+      /* GUARANTEE, future tense: notes entering the fall zone
+         within glideLead must be covered by the held window (or
+         the in-flight glide's destination, which holdL/holdR
+         already name). The glide starts as late as safely
+         possible — framing held maximally, arrival before the
+         first uncovered note starts falling. */
+      var futEdges=kbCollectEdges(t,t+LOOKAHEAD,
+        t+LOOKAHEAD+KB_CAM.glideLead);
+      var firstOut=kbFirstUncovered(futEdges,kb.holdL,kb.holdR);
+      if(firstOut!==Infinity){
+        var req=kbUnionRange(must,kbEdgeRange(futEdges));
+        var dest=kbDestination(t,req,kb.holdR-kb.holdL);
+        var deadline=firstOut-LOOKAHEAD; /* enters the fall zone */
+        var glideMs=kbGlideMs(kb.camL,kb.camR,dest[0],dest[1]);
+        var startBy=deadline-(reducedMotion()?0.05:glideMs/1000)-0.12;
+        if(t>=startBy){
+          var availMs=Math.max(320,(deadline-t-0.08)*1000);
+          kbCommitWindow(dest,t,nowMs,Math.min(glideMs,availMs));
         }
-      }
-    }else{
-      kb._candMissSince=null;
-      if(!kb._cand){
-        kb._cand=kbCandidateWindow(t,need);
-        kb._candSince=t;
-      }else{
-        /* keep the destination current while the need persists,
-           without restarting the sustained timer */
-        var coveredNow=need.total-
-          kbOutsideCount(need.edges,kb._cand[0],kb._cand[1]).outside;
-        if(coveredNow/need.total<=0.5)
-          kb._cand=kbCandidateWindow(t,need);
-      }
-      var timeToFirst=need.firstOutside-t;
-      var requiredSustain=timeToFirst>3.2?KB_CAM.sustain:
-        (timeToFirst>2.2?0.7:0.35);
-      var emergency=need.outside/need.total>=0.8&&need.outside>=6&&
-        timeToFirst<=LOOKAHEAD+0.4;
-      var minHold=emergency?KB_CAM.emergencyHold:KB_CAM.minHold;
-      if(t-kb._candSince>=requiredSustain&&
-         t-kb._lastMoveT>=minHold){
-        if(Math.abs(kb._cand[0]-kb.holdL)>0.01||
-           Math.abs(kb._cand[1]-kb.holdR)>0.01)
-          kbCommitWindow(kb._cand,t,nowMs);
-        else{
-          kb._cand=null; kb._candSince=0; kb._candMissSince=null;
+      }else if(!kb._anim&&t-kb._lastMoveT>=KB_CAM.zoomInHold){
+        /* The only discretionary move, and hold/majority govern
+           it, never the guarantee: settle back to the framing
+           the next zoomInCover seconds actually need, centred
+           on them, once that framing would cover EVERY note for
+           the whole stretch. This undoes a stray-catching
+           zoom-out/pan (zoom back in, bunch re-centred); the
+           long cover horizon stops it oscillating when strays
+           recur, and it only fires on a real change — a span
+           shrink or a centre shift of 3+ white keys. */
+        var span=kb.holdR-kb.holdL, floor=kbSpanFloor();
+        var coverEdges=kbCollectEdges(t,-Infinity,
+          t+KB_CAM.zoomInCover);
+        var cover=kbEdgeRange(coverEdges);
+        if(cover&&coverEdges.length>=4){
+          var targetSpan=clamp(
+            (cover[1]-cover[0])+KB_CAM.margin*2+4,floor,span);
+          var win=kbWindowFor(cover[0],cover[1],targetSpan);
+          var shrink=span-(win[1]-win[0]);
+          var shift=Math.abs((win[0]+win[1])/2-(kb.holdL+kb.holdR)/2);
+          var bunched=(cover[1]-cover[0])+KB_CAM.margin*2<=
+            (win[1]-win[0])-4;
+          if(shrink>=2.5||(bunched&&shift>=3))
+            kbCommitWindow(win,t,nowMs,
+              kbGlideMs(kb.camL,kb.camR,win[0],win[1]));
         }
       }
     }
@@ -5080,11 +5122,24 @@ function roundRectPath(c,x,y,w,h,r){
   c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
 }
 var lastDrawT=0;
+var _noteDurFor=null,_noteDurMax=8;
+function noteMaxDur(){
+  /* Longest note in the piece (cached per timedNotes array):
+     a held note can sound far longer than any fixed history
+     window, and it must stay lit and on screen throughout. */
+  if(_noteDurFor!==timedNotes){
+    _noteDurFor=timedNotes; _noteDurMax=8;
+    for(var i=0;i<timedNotes.length;i++)
+      if(timedNotes[i][2]>_noteDurMax) _noteDurMax=timedNotes[i][2];
+  }
+  return _noteDurMax;
+}
 function noteWindowStart(fromSec){
   /* timedNotes is onset-sorted: binary-search the visible window
      instead of scanning the whole piece (thousands of notes) twice
-     per redraw. 8s of history covers the longest held notes. */
-  var lo=0,hi=timedNotes.length,target=fromSec-8;
+     per redraw. History reaches back one longest-note, so a key
+     held for 30s is never dropped from the scan. */
+  var lo=0,hi=timedNotes.length,target=fromSec-noteMaxDur();
   while(lo<hi){ var mid=(lo+hi)>>1;
     if(timedNotes[mid][1]<target) lo=mid+1; else hi=mid; }
   return lo;
