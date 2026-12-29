@@ -2697,7 +2697,7 @@ function loadAnnouncerLine(voice,file){
   if(announcerPending[key]) return announcerPending[key];
   var ctx=AudioEngine.ensure(); if(!ctx) return Promise.resolve(null);
   if(!window.__ANNOUNCER_ASSETS&&!window.__announcerLoading){window.__announcerLoading=new Promise(function(res){var sc=document.createElement("script");sc.src="assets/announcer.js";sc.onload=res;sc.onerror=res;document.head.appendChild(sc);});return window.__announcerLoading.then(function(){return loadAnnouncerLine(voice,file);});}
-   var url=(window.__ANNOUNCER_ASSETS&&window.__ANNOUNCER_ASSETS[key])||("assets/announcer/"+key+".mp3");
+  var url=(window.__ANNOUNCER_ASSETS&&window.__ANNOUNCER_ASSETS[key])||("assets/announcer/"+key+".mp3");
   var fetched=(AudioEngine.fetchCached?AudioEngine.fetchCached(url)
     :fetch(url).then(function(r){ if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }));
   announcerPending[key]=fetched
@@ -4894,174 +4894,6 @@ function roundRectPath(c,x,y,w,h,r){
   c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
 }
 var lastDrawT=0;
-/* Ludwig's paws on the falling-notes keyboard: the same capyPawPose
-   that drives the 3D forelegs, mapped onto the 2D keys — anticipation
-   travel, press landing on the exact key at the onset, chord span
-   splaying the toes. POV is from Ludwig's eyes, over his shoulders:
-   we see the furred TOPS of the paws, toes pointing away toward the
-   far side of the keys, pads down on the keybed (never facing the
-   viewer — at most a sliver of bean peeks at a fingertip on press),
-   wrists and forearms entering from the bottom edge. */
-function pawScreenX(z){
-  var ww=kb.w/Math.max(kb.camR-kb.camL,1);
-  var wi=(z+0.625)/0.0245;
-  return (wi+0.5-kb.camL)*ww;
-}
-var pawDrawPrev=[null,null];
-function drawCapyPaws(c,t){
-  if(!state.capy) return;
-  var manual=[null,null];
-  Object.keys(manualActive).forEach(function(midi){
-    var hand=manualActive[midi]===1?1:0, kp=capyKeyPose(+midi);
-    if(!manual[hand]) manual[hand]={x:kp.x,y:kp.y,z:kp.z,press:1,span:0,vel:0.8,n:1};
-    else{
-      var m=manual[hand];
-      m.z=(m.z*m.n+kp.z)/(m.n+1); m.y=Math.max(m.y,kp.y);
-      m.span=Math.max(m.span,Math.abs(kp.z-m.z)*2); m.n++;
-    }
-  });
-  var ww=kb.w/Math.max(kb.camR-kb.camL,1);
-  var markers=[];
-  [1,0].forEach(function(hand){ /* left paw first, right on top */
-    var pose=manual[hand]||capyPawPose(hand,t);
-    var side=hand===0?1:-1;
-    var x=pawScreenX(pose.z);
-    var press=clamp(pose.press,0,1), hover=1-press;
-    var black=pose.y>1.16;
-    var tipY=kb.keyTop+kb.keyH*(black?0.10:0.18)-hover*kb.keyH*0.14;
-    tipY=Math.max(tipY,kb.keyTop+6);
-    /* paw body + pad must fit above the canvas bottom at full press */
-    var pawCap=(kb.h-8-(kb.keyTop+kb.keyH*0.18))/1.14;
-    var pawW=Math.max(40,Math.min(clamp(ww*4.6,48,132),pawCap))*(1-hover*0.07);
-    var pawL=pawW*1.16;
-    var spanPx=clamp(pose.span,0,0.45)/0.0245*ww;
-    var spread=1+clamp(spanPx/Math.max(pawW,1),0,1.4)*0.85;
-    var nowMs=performance.now();
-    var vx=0;
-    if(pawDrawPrev[hand]&&nowMs>pawDrawPrev[hand].t)
-      vx=clamp((x-pawDrawPrev[hand].x)/((nowMs-pawDrawPrev[hand].t)/1000),-900,900);
-    pawDrawPrev[hand]={x:x,t:nowMs};
-    var tilt=clamp(vx*0.00022,-0.20,0.20)+side*0.05;
-    markers.push({x:x,y:tipY+3,press:press});
-
-    /* soft shadow on the keys, tighter as the paw presses */
-    c.save();
-    c.fillStyle="rgba(40,22,8,"+(0.30-press*0.10)+")";
-    var shRx=pawW*(0.56+hover*0.14), shRy=pawL*(0.30+hover*0.08);
-    for(var si=0;si<((state.sim==="low"||PERF.software)?1:3);si++){
-      c.globalAlpha=si===0?1:0.35;
-      c.beginPath();
-      c.ellipse(x+5+hover*7,tipY+pawL*0.46+hover*9,shRx+si*5,shRy+si*4,0,0,6.283);
-      c.fill();
-    }
-    c.restore();
-
-    c.save();
-    c.translate(x,tipY);
-    c.rotate(tilt);
-    c.scale(1+press*0.06,1-press*0.08);
-    /* fur gradient: lit knuckles at the far side, darker wrist
-       toward the viewer at the bottom edge */
-    var fur=c.createLinearGradient(0,-pawL*0.15,0,pawL*1.9);
-    fur.addColorStop(0,"#e6bc84"); fur.addColorStop(0.4,"#c79c62");
-    fur.addColorStop(1,"#8a653c");
-    var outline="rgba(90,58,30,0.55)";
-    /* forearm sweeping in from the bottom edge, wrist narrowing
-       into the paw — seen from above/behind, like Ludwig sees it */
-    var bottomY=kb.h-tipY+26, bottomX=side*pawW*0.62;
-    c.beginPath();
-    c.moveTo(-pawW*0.32,pawL*0.58);
-    c.quadraticCurveTo(-pawW*0.42,pawL*1.25,bottomX-pawW*0.36,bottomY);
-    c.lineTo(bottomX+pawW*0.36,bottomY);
-    c.quadraticCurveTo(pawW*0.42,pawL*1.25,pawW*0.32,pawL*0.58);
-    c.closePath();
-    c.fillStyle=fur; c.fill();
-    c.strokeStyle=outline; c.lineWidth=2; c.stroke();
-    /* paw body: the furred back of the paw, knuckle ridge toward
-       the far side, heel toward the wrist */
-    c.beginPath();
-    c.ellipse(0,pawL*0.50,pawW*0.50,pawL*0.46,0,0,6.283);
-    c.fillStyle=fur; c.fill(); c.stroke();
-    var knuckle=c.createRadialGradient(0,pawL*0.26,2,0,pawL*0.30,pawW*0.52);
-    knuckle.addColorStop(0,"rgba(246,220,170,0.55)");
-    knuckle.addColorStop(1,"rgba(246,220,170,0)");
-    c.beginPath();
-    c.ellipse(0,pawL*0.38,pawW*0.47,pawL*0.34,0,0,6.283);
-    c.fillStyle=knuckle; c.fill();
-    /* toes pointing AWAY from the viewer, tips on the far side of
-       the key; tops furred, pads underneath and out of sight */
-    var toeBase=[-0.36,-0.12,0.12,0.36];
-    var toeLen=[0.30,0.37,0.37,0.30];
-    for(var ti=0;ti<4;ti++){
-      var bx=toeBase[ti]*pawW*spread, by=pawL*0.36;
-      var ang=toeBase[ti]*0.85*spread;
-      var len=pawL*toeLen[ti]*(1+press*0.04);
-      var tipX=bx+Math.sin(ang)*len, tipY2=by-Math.cos(ang)*len;
-      c.save();
-      c.translate((bx+tipX)/2,(by+tipY2)/2);
-      c.rotate(ang);
-      c.beginPath();
-      c.ellipse(0,0,pawW*0.115,len*0.56,0,0,6.283);
-      c.fillStyle=fur; c.fill();
-      c.strokeStyle=outline; c.lineWidth=1.8; c.stroke();
-      /* toe-top highlight + separation shadow at the base */
-      c.beginPath();
-      c.ellipse(0,-len*0.16,pawW*0.07,len*0.30,0,0,6.283);
-      c.fillStyle="rgba(248,226,180,0.5)"; c.fill();
-      c.beginPath();
-      c.ellipse(0,len*0.42,pawW*0.09,len*0.13,0,0,6.283);
-      c.fillStyle="rgba(90,58,30,0.28)"; c.fill();
-      /* claw at the fingertip, pointing away, mostly tucked */
-      c.beginPath();
-      c.moveTo(-pawW*0.034,-len*0.50);
-      c.lineTo(0,-len*0.50-pawL*0.055);
-      c.lineTo(pawW*0.034,-len*0.50);
-      c.closePath();
-      c.fillStyle="#e8dcc0"; c.fill();
-      c.strokeStyle="rgba(120,90,55,0.45)"; c.lineWidth=1; c.stroke();
-      /* on a hard press a sliver of toe bean peeks under the tip —
-         the pad itself stays down on the key, never facing us */
-      if(press>0.55){
-        c.beginPath();
-        c.ellipse(0,-len*0.47,pawW*0.045,len*0.055,0,0,6.283);
-        c.fillStyle="rgba(221,139,152,"+((press-0.55)*0.8)+")"; c.fill();
-      }
-      c.restore();
-    }
-    /* guard-hair strokes lying toward the toes, deterministic so
-       they never flicker */
-    var strokes=(state.sim==="low"||PERF.software)?8:22;
-    c.lineCap="round";
-    for(var fi=0;fi<strokes;fi++){
-      var seed=Math.sin((hand*131+fi*47)*12.9898)*43758.5453;
-      var r1=seed-Math.floor(seed);
-      var seed2=Math.sin((hand*57+fi*89)*78.233)*12543.21;
-      var r2=seed2-Math.floor(seed2);
-      var sx=(r1-0.5)*pawW*0.78;
-      var sy=pawL*(0.34+r2*1.25);
-      var sl=pawL*(0.09+r1*0.09);
-      c.strokeStyle=fi%3?"rgba(110,74,40,0.32)":"rgba(248,228,186,0.5)";
-      c.lineWidth=1.3;
-      c.beginPath(); c.moveTo(sx,sy);
-      c.quadraticCurveTo(sx+2,sy-sl*0.6,sx+(r2-0.5)*6,sy-sl);
-      c.stroke();
-    }
-    c.restore();
-  });
-  /* exact-key markers + hit line stay readable over the paws */
-  markers.forEach(function(m){
-    if(m.press<0.35) return;
-    c.save();
-    c.strokeStyle="rgba(255,205,110,"+(0.35+m.press*0.6)+")";
-    c.lineWidth=2.2;
-    c.beginPath(); c.arc(m.x,m.y,5+m.press*4,0,6.283); c.stroke();
-    c.restore();
-  });
-  var hl=c.createLinearGradient(0,0,kb.w,0);
-  hl.addColorStop(0,"rgba(212,169,78,0)"); hl.addColorStop(0.5,"rgba(255,217,138,0.95)");
-  hl.addColorStop(1,"rgba(212,169,78,0)");
-  c.fillStyle=hl; c.fillRect(0,kb.keyTop-1.5,kb.w,3);
-}
 function noteWindowStart(fromSec){
   /* timedNotes is onset-sorted: binary-search the visible window
      instead of scanning the whole piece (thousands of notes) twice
@@ -5244,8 +5076,6 @@ function drawNotes(nowMs){
   roundRectPath(c,-4,H-11,W+8,13,6); c.fill();
   c.fillStyle="#f08a1d";
   roundRectPath(c,6,H-8.6,W-12,2,1); c.fill();
-  /* Ludwig's paws press the keys on this screen too */
-  try{ drawCapyPaws(c,t); }catch(e){}
 }
 
 /* tap the keyboard to play */
@@ -5300,10 +5130,9 @@ notesCanvas.addEventListener("pointercancel",endPointer);
    studio style, 3D abandoned). Raw WebGL2 layered-sprite
    compositor per studio/STUDIO_PIPELINE.md: painterly hall plates
    + cutout Ludwig rig + effects, cut between drawn shots like an
-   anime episode. Drawn shots, procedural truth: paw targets come
-   from the actual note stream (capyPawPose), arrival exactly at
-   onset, paws only ever above the key-top line (no keyboard
-   clipping by construction — explicit layer order).
+   anime episode. No procedural paw/foreleg rig anywhere (removed
+   2026-12-28, Derek) — drawn animation carries the paws; the
+   falling-notes keyboard below is clean notes and keys only.
    Lean 8 shots v1: wide, hero, paw close-up, eye close-up,
    audience, balcony, crowd POV, title card (+ aliases so the
    director/menu shot names keep working).
@@ -5312,98 +5141,6 @@ var GL={ok:false,house:0,houseTarget:0,spotBoost:1,spotTarget:1,
   standing:0,standingTarget:0,audienceClap:false,flowers:null,
   capy:{group:{visible:true}},shotAt:0,prevShot:null,cutAt:-9,
   walkPhase:0,petals:[],sparkles:[],tex:{},ready:false};
-var CAPY_KEYS={};
-(function(){
-  var wi=0;
-  for(var midi=21;midi<=108;midi++){
-    if(!isBlack(midi)){ CAPY_KEYS[midi]={x:-1.69,y:1.145,z:-0.625+wi*0.0245,black:false}; wi++; }
-    else CAPY_KEYS[midi]={x:-1.73,y:1.182,z:-0.625+(wi-0.5)*0.0245,black:true};
-  }
-})();
-function capyKeyPose(midi){
-  return CAPY_KEYS[clamp(Math.round(midi),21,108)]||{x:-1.69,y:1.145,z:0,black:false};
-}
-var capyEventCache={src:null,hands:[[],[]]};
-function buildCapyEvents(){
-  if(capyEventCache.src===timedNotes) return capyEventCache.hands;
-  var hands=[[],[]];
-  var sorted=timedNotes.slice().sort(function(a,b){ return a[1]-b[1]; });
-  sorted.forEach(function(n){
-    var hand=n[3]===1?1:0, kp=capyKeyPose(n[0]), evs=hands[hand];
-    var last=evs[evs.length-1];
-    if(last&&n[1]-last.t<=0.035){
-      var w=Math.max(n[4]||0.5,0.15);
-      last.x=(last.x*last.w+kp.x*w)/(last.w+w);
-      last.y=(last.y*last.w+kp.y*w)/(last.w+w);
-      last.z=(last.z*last.w+kp.z*w)/(last.w+w);
-      last.w+=w;
-      last.zMin=Math.min(last.zMin,kp.z); last.zMax=Math.max(last.zMax,kp.z);
-      last.end=Math.max(last.end,n[1]+n[2]);
-      last.vel=Math.max(last.vel,n[4]||0.5);
-      last.midis.push(n[0]);
-    }else{
-      evs.push({t:n[1],end:n[1]+n[2],x:kp.x,y:kp.y,z:kp.z,zMin:kp.z,zMax:kp.z,
-        w:Math.max(n[4]||0.5,0.15),vel:n[4]||0.5,midis:[n[0]]});
-    }
-  });
-  capyEventCache={src:timedNotes,hands:hands};
-  return hands;
-}
-function smooth01(v){ v=clamp(v,0,1); return v*v*(3-2*v); }
-/* Paw pose for one hand (0=right,1=left) at piece time t.
-   At an event onset press=1 and z is exactly that key (centroid
-   for a chord); before it, the paw has already travelled there.
-   z in [-0.625,0.625] maps onto each shot's drawn keybed. */
-function capyPawPose(hand,t){
-  var evs=buildCapyEvents()[hand];
-  var rest={x:-1.70,y:1.205,z:hand===0?0.16:-0.16,press:0,span:0,vel:0.4,eventT:null};
-  if(!evs.length) return rest;
-  var lo=0,hi=evs.length;
-  while(lo<hi){ var mid=(lo+hi)>>1; if(evs[mid].t<=t) lo=mid+1; else hi=mid; }
-  var prev=lo>0?evs[lo-1]:null, next=lo<evs.length?evs[lo]:null;
-  function poseOf(ev,press,lift,since){
-    var settle=(since>0&&press>0)
-      ? -0.003*(ev.vel||0.5)*Math.exp(-since*20)*Math.sin(since*44) : 0;
-    return {x:ev.x,y:ev.y+(lift||0)-press*0.004*(ev.vel||0.5)+settle,z:ev.z,
-      press:press,span:ev.zMax-ev.zMin,vel:ev.vel,eventT:ev.t};
-  }
-  if(next){
-    var gap=prev?next.t-prev.t:1.2;
-    var moveDur=prev?clamp(gap*0.72,0.05,0.5):1.8;
-    var moveStart=next.t-moveDur;
-    if(prev) moveStart=Math.max(moveStart,prev.t+Math.min(0.03,gap*0.25));
-    if(t>=moveStart){
-      var from=prev?poseOf(prev,0,0.055):rest;
-      var arrive=next.t-0.025;
-      var p=smooth01((t-moveStart)/Math.max(arrive-moveStart,0.01));
-      var press=smooth01((t-(next.t-0.03))/0.03);
-      var dist=Math.abs(next.z-from.z);
-      var lift=(1-press)*(0.04+0.055*(next.vel||0.5)
-        +Math.sin(p*Math.PI)*clamp(dist*0.22,0.01,0.085));
-      return {x:lerp(from.x,next.x,p),y:lerp(from.y,next.y,p)+lift-press*0.008*(next.vel||0.5),
-        z:lerp(from.z,next.z,p),press:press,
-        span:lerp(from.span,next.zMax-next.zMin,p),vel:next.vel,eventT:next.t};
-    }
-  }
-  if(prev){
-    var hold=Math.min(clamp(prev.end-prev.t,0.1,0.42),
-      next?Math.max(0.05,(next.t-prev.t)*0.55):0.42);
-    var since=t-prev.t;
-    if(since<=hold) return poseOf(prev,1,0,since);
-    if(since<=hold+0.09&&!next) return poseOf(prev,1-smooth01((since-hold)/0.09),0.05*smooth01((since-hold)/0.09));
-    if(next){
-      var big=(prev.zMax-prev.zMin>0.16||prev.vel>0.85)
-        ? 0.085*Math.exp(-(since-hold)*5.5) : 0;
-      return poseOf(prev,0,0.05+big);
-    }
-    var q=smooth01((since-hold-0.09)/0.9);
-    var pp=poseOf(prev,0,0.055);
-    return {x:lerp(pp.x,rest.x,q),y:lerp(pp.y,rest.y,q),z:lerp(pp.z,rest.z,q),
-      press:0,span:pp.span*(1-q),vel:prev.vel,eventT:prev.t};
-  }
-  return rest;
-}
-
 /* ---------- Shot library (lean 8 + aliases) ----------
    All placement in plate UV space (plates are 1600x900).
    ludwig: {x,y(bottom),h} seated anchor; keybed: [u0,v0,u1,v1]
@@ -6379,7 +6116,9 @@ function buildScene(shotName,elapsed,alphaMul,now){
       /* Seated playing: bespoke drawn emotion frames held on twos —
          focus, eyes-closed lean, chin-raised bliss, teary sway —
          chosen by musical energy; breathing stays as a whisper of
-         scale. Paws remain the note-true rig over the drawing. */
+         scale. No foreleg/paw rig anywhere (removed 2026-12-28,
+         Derek: it kept reading wrong) — Story Mode drawn
+         animation carries the paws. */
       var breath=reducedMotion()?1:1+Math.sin(now*2*Math.PI/3.2)*0.007;
       var sx=T.X(L.x), sy=T.Y(L.y);
       spriteItem(list,"proc-shadow",sx,sy+3,seatedH*0.2,
@@ -6395,7 +6134,6 @@ function buildScene(shotName,elapsed,alphaMul,now){
                performance.now()<state.memory.aftermathUntil) seatFrame=4;
       spriteItem(list,animTex("anim-seated-"+seatFrame,"ludwig-seated"),
         sx,sy,seatedH*breath,{alpha:alphaMul});
-      if(shot.keybed) drawRigPaws(list,shot,T,sx,sy,seatedH,alphaMul,now,energy);
     }
   }
   /* audience clap bob */
@@ -6418,85 +6156,6 @@ function buildScene(shotName,elapsed,alphaMul,now){
   drawWeather(list,theme,alphaMul,now,climax,energy,
     (shot.memory&&state.memory.shot)?state.memory.shot.weather:null);
   return list;
-}
-function drawRigPaws(list,shot,T,sx,sy,seatedH,alphaMul,now,energy){
-  var t=currentSec();
-  var kb=shot.keybed;
-  var big=shot.pawsBig||1;
-  /* Shoulder low on the chest, inside the seated sprite — the old
-     rig anchored at bow-tie height and swung a forearm sprite as
-     thick as a quarter of his body across his face. Now: two
-     tapered fur segments with round joints and one compact paw
-     whose toes land on the sounded key. */
-  var seatTex=GL.tex["anim-seated-1"]||GL.tex["ludwig-seated"];
-  var spriteW=seatedH*(seatTex?seatTex.w/seatTex.h:0.5);
-  [1,0].forEach(function(hand){ /* far paw first */
-    var pose=capyPawPose(hand,t);
-    var f=clamp((pose.z+0.625)/1.25,0,1);
-    var ku=lerp(kb[0],kb[2],f), kv=lerp(kb[1],kb[3],f);
-    var contact={x:T.X(ku),y:T.Y(kv)};
-    var lift=clamp((pose.y-1.14)*0.55,0,0.085);
-    var paw={x:contact.x,y:contact.y-T.SY(lift)-seatedH*0.012};
-    paw.y=Math.min(paw.y,contact.y-seatedH*0.008);
-    var sh={x:sx+spriteW*(hand?0.08:0.20),
-            y:sy-seatedH*(hand?0.395:0.44)};
-    /* elbow bows down and slightly back, like a real foreleg
-       reaching up to the keys — never above the shoulder line */
-    var elbow={x:(sh.x+paw.x)/2-seatedH*0.06,
-      y:Math.min(Math.max((sh.y+paw.y)/2+seatedH*0.13,sh.y+seatedH*0.02),
-        sy-seatedH*0.13)};
-    var tint=hand?[0.54,0.50,0.52]:[0.72,0.66,0.62];
-    var upperW=seatedH*0.062*big, foreW=seatedH*0.050*big;
-    /* wrist stops short of the paw so the paw sprite owns the key */
-    var fdx=paw.x-elbow.x, fdy=paw.y-elbow.y;
-    var flen=Math.max(Math.hypot(fdx,fdy),1);
-    var wrist={x:paw.x-fdx/flen*seatedH*0.045,
-               y:paw.y-fdy/flen*seatedH*0.045};
-    armQuad(list,sh,elbow,upperW,alphaMul,hand);
-    /* round fur joints: no jagged corners anywhere on the arm */
-    [[sh,upperW],[elbow,upperW*0.92]].forEach(function(j){
-      spriteItem(list,"proc-disc",j[0].x,j[0].y,j[1]*1.05,
-        {alpha:alphaMul,ay:0.5,tint:tint});
-    });
-    var pressKey="press"+hand;
-    if(pose.press>0.85&&!(GL[pressKey]>0.85)&&state.playing)
-      spawnSparkle(contact.x,contact.y,0.5+pose.vel*0.7);
-    GL[pressKey]=pose.press;
-    if(pose.press>0.25)
-      spriteItem(list,"proc-glow",contact.x,contact.y,seatedH*0.16*big,
-        {alpha:0.35*pose.press*alphaMul,add:true,ay:0.5});
-    /* Forearm+paw: the side-profile sprite laid along the
-       elbow->key segment at true angle and honest thickness
-       (the old rig drew it a quarter of his body thick, anchored
-       at the neck, tail sweeping his face). Length is the segment
-       length, capped so a bass reach never crosses his chest. */
-    var pawTex=GL.tex["paw-side"];
-    var pawAspect=pawTex?pawTex.w/pawTex.h:6.46;
-    var foreLen=clamp(flen,seatedH*0.16,seatedH*0.42);
-    var pawH=seatedH*0.088*big*(1+Math.min(pose.span,0.5)*0.35)*
-      (1-0.10*pose.press);
-    var pawRot=clamp(Math.atan2(fdy,fdx),-0.85,0.85);
-    /* round cap over the sprite's square-cut tail */
-    spriteItem(list,"proc-disc",
-      paw.x-Math.cos(pawRot)*foreLen*0.97,
-      paw.y+pawH*0.30-Math.sin(pawRot)*foreLen*0.97,
-      pawH*1.02,{alpha:alphaMul,ay:0.5,tint:tint});
-    spriteItem(list,"paw-side",paw.x,paw.y+pawH*0.30,pawH,
-      {alpha:alphaMul,rot:pawRot,ax:0.985,ay:0.78,tint:tint,
-       wScale:foreLen/(pawH*pawAspect)});
-  });
-}
-function armQuad(list,a,b,width,alphaMul,far){
-  var dx=b.x-a.x,dy=b.y-a.y,len=Math.max(Math.hypot(dx,dy),1);
-  var nx=-dy/len,ny=dx/len;
-  function quad(w,col){
-    list.push({quad:[a.x+nx*w,a.y+ny*w,b.x+nx*w*0.72,b.y+ny*w*0.72,
-      b.x-nx*w*0.72,b.y-ny*w*0.72,a.x-nx*w,a.y-ny*w],
-      color:col,alpha:alphaMul});
-  }
-  quad(width*0.62,far?[0.40,0.25,0.13,1]:[0.47,0.30,0.15,1]);
-  quad(width*0.5,far?[0.72,0.49,0.27,1]:[0.85,0.60,0.32,1]);
-  quad(width*0.20,far?[0.82,0.60,0.36,1]:[0.94,0.71,0.41,1]);
 }
 /* Sustain/soft depth right now, 0..1, from the piece's own pedal
    data (spans, then per-note depth); pieces without pedal data fall
@@ -7559,7 +7218,7 @@ $("rollCanvas").addEventListener("pointerdown",function(e){
 var CHECKLIST=[
   ["Hand-drawn studio stage","in","full 2D: painterly hall plates, cel Ludwig from the character sheets, layered-sprite compositing in raw WebGL2 — no 3D anywhere"],
   ["Shot director","in","lean 8 drawn shots (wide, hero, paw close-up, eye close-up, audience, balcony, crowd POV, title card) cut like an anime episode: match cuts on accents, montage on virtuoso runs, long holds on emotional beats"],
-  ["Paw-to-note truth","in","rigged forearms/paws driven by each hand's actual notes; paw lands on the sounded key at the onset, above the key-top line only — no keyboard clipping by layer order"],
+  ["Paw-to-note truth","in","clean keyboard and falling notes only — no paw overlays anywhere (Derek, 2026-12-28); Story Mode drawn animation carries the paws, seated Ludwig is the clean drawn sprite"],
   ["Ceremony","in","cold open, OP title, announcer, entrance walking toward the front (never behind the piano) in a bespoke 4-frame drawn walk cycle, bow through three drawn poses, sit, held hush (floored — never trimmed), delayed falling-notes scroll every piece; standing ovation, flowers/oranges/roses, ED credits card. Intermission plays as a skippable story scene"],
   ["Story Mode episodes","in","every Story Mode concert is one anime episode: cold open, OP, announcer, Act I, intermission or act break, Act II, ovation, ED — with a chapter table and timestamps"],
   ["Announcers","in","three pre-recorded voices (grand male, warm female, British) rotate per episode and stay consistent within it; entrance, quiet-down, intermission, return, finale and encore lines vary each time; applause ducks under the voice"],
