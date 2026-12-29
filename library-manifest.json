@@ -1,0 +1,420 @@
+{
+ "count": 46,
+ "songs": [
+  {
+   "accuracy": "approximate",
+   "composer": "Ludwig van Beethoven",
+   "gate_status": "QUARANTINED",
+   "id": "elise",
+   "notes": 1060,
+   "sha256": "1e1a84ffe8e29bfb4482c3c24a189ec250663f022bbcdb1f161f2e4da62b6322",
+   "title": "F\u00fcr Elise"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Ludwig van Beethoven",
+   "gate_status": "QUARANTINED",
+   "id": "moonlight",
+   "notes": 1164,
+   "sha256": "ee1c8a1c83666e1c77f7593df7ae118a0a1c59c51bd97266d880c14f5823c518",
+   "title": "Moonlight Sonata \u2014 I. Adagio sostenuto"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Johann Sebastian Bach",
+   "gate_status": "QUARANTINED",
+   "id": "bach",
+   "notes": 549,
+   "sha256": "1862bee7f0141874dfb7a385da05dc84520f7c24c1c302d232d1b61b0d4316a8",
+   "title": "Prelude in C Major"
+  },
+  {
+   "accuracy": "performance-midi",
+   "composer": "Wolfgang Amadeus Mozart",
+   "gate_status": "QUARANTINED",
+   "id": "turkish",
+   "notes": 2821,
+   "sha256": "34963bf941977d195a05281c5a5cbd88c0b32f5eb02aa3f4aa3828b58e3a48ff",
+   "title": "Turkish March"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "fantaisie",
+   "notes": 3014,
+   "sha256": "7e17e7be29ecbc307ae8e7561fdfb2cd0a5a37c170f6883e9b3315c4cd107cca",
+   "title": "Fantaisie-Impromptu"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "nocturne",
+   "notes": 1242,
+   "sha256": "29e70cc431adb1d7f43cd18b92878e906e1cc7e7ba7c2e6387990b75d644467d",
+   "title": "Nocturne in E-flat Major"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "minute",
+   "notes": 1370,
+   "sha256": "301112b2228d4fa4f3d2852b0caefb9fe35db7a3f1811242de1e280e2ed60f18",
+   "title": "Minute Waltz"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Claude Debussy",
+   "gate_status": "QUARANTINED",
+   "id": "clair",
+   "notes": 1468,
+   "sha256": "82f428775d2e720fead89aa9d70e265f20a98fb9a35fae6b2a1816e3da7c3daa",
+   "title": "Clair de Lune"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Erik Satie",
+   "gate_status": "QUARANTINED",
+   "id": "gymno",
+   "notes": 456,
+   "sha256": "69ffe2ce0e2344c4d2abeb29d7224526071415dddee8b9c8432058947f80b8d1",
+   "title": "Gymnop\u00e9die No. 1"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Johann Pachelbel",
+   "gate_status": "QUARANTINED",
+   "id": "canon",
+   "notes": 1930,
+   "sha256": "ce4b3b539fa8271480b90f77e900495877b1ff0b833130fae42f12262179ada1",
+   "title": "Canon in D"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Franz Liszt",
+   "gate_status": "QUARANTINED",
+   "id": "consolation",
+   "notes": 1029,
+   "sha256": "9d62d0256e65f70ef0e23da23adc1f29b0f648efb3c8a9bd6a1d72a86aa6a0f5",
+   "title": "Consolation No. 3 in D-flat Major"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Ludwig van Beethoven",
+   "gate_status": "QUARANTINED",
+   "id": "moonlight3",
+   "notes": 6461,
+   "sha256": "3472d52699fa7bd8a89fa63b05f83bb9f4bbed1b57e332200e366b7646e91002",
+   "title": "Moonlight Sonata \u2014 III. Presto agitato"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Sergei Rachmaninoff",
+   "gate_status": "QUARANTINED",
+   "id": "rach",
+   "notes": 1717,
+   "sha256": "09a7137bf2288d82feb416c8f19a7231926496334fe5d5a0eb7770c459e1c04a",
+   "title": "Prelude in C-sharp Minor"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "revolutionary",
+   "notes": 2082,
+   "sha256": "8fa5056d9031ca7c542a3b74b9f14377597882f84aa0bd79b8a413fea81bac3d",
+   "title": "\u00c9tude Op. 10 No. 12 \u201cRevolutionary\u201d"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Edvard Grieg",
+   "gate_status": "QUARANTINED",
+   "id": "mountainking",
+   "notes": 1453,
+   "sha256": "1ac7d52dbe7050a72d34d2063a579fbf91d08b3656283397baba26293e2ef358",
+   "title": "In the Hall of the Mountain King"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "raindrop",
+   "notes": 1517,
+   "sha256": "67fdadb0de4da17e6dcb1e0d198d091b0e5e433d25aa947e3382e1b3adf94cce",
+   "title": "Prelude in D-flat Major \u201cRaindrop\u201d"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Ludwig van Beethoven",
+   "gate_status": "QUARANTINED",
+   "id": "pathetique2",
+   "notes": 1629,
+   "sha256": "76282ee14bff3fc6d4907cce2a700631d922f97e9d98b524f9d7799dae7556e9",
+   "title": "Path\u00e9tique Sonata \u2014 II. Adagio cantabile"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Erik Satie",
+   "gate_status": "QUARANTINED",
+   "id": "gnossienne",
+   "notes": 832,
+   "sha256": "244db7eeb6106193e2b68cd066585c3d096961a4cf9dc4f3ce952159b506e8a3",
+   "title": "Gnossienne No. 1"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Johann Sebastian Bach",
+   "gate_status": "QUARANTINED",
+   "id": "goldberg",
+   "notes": 836,
+   "sha256": "a59c456a401b9cb74814085c15f4baab000a76438ff1aa3087121d0c1b4ddc15",
+   "title": "Goldberg Variations \u2014 Aria"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Claude Debussy",
+   "gate_status": "QUARANTINED",
+   "id": "arabesque",
+   "notes": 1444,
+   "sha256": "a0d173072e2fe86795e27bf9b597992a88a05a28c376f090073bbf82e2f51650",
+   "title": "Arabesque No. 1"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Franz Liszt",
+   "gate_status": "QUARANTINED",
+   "id": "campanella",
+   "notes": 4144,
+   "sha256": "2d321d6d8762a9c108d0341697766bec763d824c3aec3a255d624cc8343f8bc4",
+   "title": "La Campanella"
+  },
+  {
+   "accuracy": "performance-midi",
+   "composer": "Franz Liszt",
+   "gate_status": "QUARANTINED",
+   "id": "hungarian-rhapsody-2",
+   "notes": 6830,
+   "sha256": "8bf95c011ce58e1cc87528cc1b7de760328dc852daed4c057e5081b5e2b3b539",
+   "title": "Hungarian Rhapsody No. 2"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "heroic-polonaise",
+   "notes": 6052,
+   "sha256": "e86b84905e7affe82a2fe88f66bdf9d421b1d4a044e8b4f4126026633d6ebdd6",
+   "title": "Heroic Polonaise"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Claude Debussy",
+   "gate_status": "QUARANTINED",
+   "id": "reverie",
+   "notes": 1245,
+   "sha256": "f6f4a13446b67f6f9348fe371bac5a6a3b5ccff3017ad0c21d2951736c9b7692",
+   "title": "R\u00eaverie"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "waltz-a-minor",
+   "notes": 937,
+   "sha256": "5317f8593a7d0a34e3b7f09aa312f51b70c118f190baa76ee4bf4acd7e3d58e9",
+   "title": "Waltz in A Minor"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Joe Hisaishi",
+   "gate_status": "QUARANTINED",
+   "id": "one-summers-day",
+   "notes": 1277,
+   "sha256": "0ec0b3b245f0c30dbb3368d5eb5511a1ade62ca0dfe7a85d20f907ca512aed6b",
+   "title": "One Summer's Day"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Joe Hisaishi",
+   "gate_status": "QUARANTINED",
+   "id": "a-town-with-an-ocean-view",
+   "notes": 1279,
+   "sha256": "b03480c6fbe58c2e35844aac12a6b0e4ad6ca1031c793caf318c0ec92ca24576",
+   "title": "A Town with an Ocean View"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Joe Hisaishi",
+   "gate_status": "QUARANTINED",
+   "id": "the-path-of-the-wind",
+   "notes": 761,
+   "sha256": "1b1d2ea4b71b00fcc8c6cdd0dd589b39edf5cf7075aa436d1361c22bf45f7476",
+   "title": "The Path of the Wind"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Joe Hisaishi",
+   "gate_status": "QUARANTINED",
+   "id": "ashitaka-and-san",
+   "notes": 1594,
+   "sha256": "9a6791efda7c298fcd3248cc4a935ab97b3debafefec83fe3eaffde0562c5fad",
+   "title": "Ashitaka and San"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Youmi Kimura",
+   "gate_status": "QUARANTINED",
+   "id": "always-with-me",
+   "notes": 1219,
+   "sha256": "b85b878af1e592a2f2f88c139827439529d621d12357779235884b43f974d6ad",
+   "title": "Always With Me"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Joe Hisaishi",
+   "gate_status": "QUARANTINED",
+   "id": "my-neighbor-totoro-ending-theme",
+   "notes": 1531,
+   "sha256": "a8106e13dc69133c39fc57ab603eae902e95529ac3cf377c51ae165600607b22",
+   "title": "My Neighbor Totoro (ending theme)"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Joe Hisaishi",
+   "gate_status": "QUARANTINED",
+   "id": "merry-go-round-of-life",
+   "notes": 892,
+   "sha256": "8248fd30d89d01f36ab78b4c419b01d88f5672d6fef89f5c595df6e9c91b79a0",
+   "title": "Merry-Go-Round of Life"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Joe Hisaishi",
+   "gate_status": "QUARANTINED",
+   "id": "carrying-you",
+   "notes": 1496,
+   "sha256": "be16767d4ee57039073c7f0215c5c06139beaea169f311dcf5aec1b815f5639c",
+   "title": "Carrying You"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Joe Hisaishi",
+   "gate_status": "QUARANTINED",
+   "id": "princess-mononoke-theme",
+   "notes": 688,
+   "sha256": "918aff76174fe7507e8847da99cb76402daf1b9eb24d143069f94a99abe16681",
+   "title": "Princess Mononoke (theme)"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Ryuichi Sakamoto",
+   "gate_status": "QUARANTINED",
+   "id": "merry-christmas-mr-lawrence",
+   "notes": 2478,
+   "sha256": "b58f8a79df24e6df378860d2d77467d62add8040df29e391172a928de2535b48",
+   "title": "Merry Christmas Mr Lawrence"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "John Williams",
+   "gate_status": "QUARANTINED",
+   "id": "hedwigs-theme",
+   "notes": 1905,
+   "sha256": "81f4de2dd899d152e9a50067221dbe5c9054dd80579755c79bc3ef244d83198c",
+   "title": "Hedwig's Theme"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Yiruma",
+   "gate_status": "QUARANTINED",
+   "id": "river-flows-in-you",
+   "notes": 1113,
+   "sha256": "c795fb3f5e00ab5c83cdf8eb69540cb899466da6f27f7f746f2a684ced779908",
+   "title": "River Flows in You"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Yoko Shimomura",
+   "gate_status": "QUARANTINED",
+   "id": "dearly-beloved",
+   "notes": 1403,
+   "sha256": "e5085afd13e9a1028bb7ecaf860c9b402c422ecc59bee0131ec9a3245f4b4513",
+   "title": "Dearly Beloved"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Ramin Djawadi",
+   "gate_status": "QUARANTINED",
+   "id": "game-of-thrones-main-title",
+   "notes": 737,
+   "sha256": "67c65f6c2df3df19f6b6f8babab8d97784b0621fbbd77b305144866cc035c958",
+   "title": "Game of Thrones Main Title"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Hans Zimmer",
+   "gate_status": "QUARANTINED",
+   "id": "time-inception",
+   "notes": 1595,
+   "sha256": "21320c3fb6cd7bebb34b30dbab0195d5f8b5469dc37306564f9ea765ac1c06cf",
+   "title": "Time (from Inception)"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "John Williams",
+   "gate_status": "QUARANTINED",
+   "id": "the-imperial-march",
+   "notes": 2710,
+   "sha256": "84ea85f7b80723aa5ca9dfb8f9c357f02b75ca3b8d1b21dcb228bcf6dd871e53",
+   "title": "The Imperial March"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Traditional Russian",
+   "gate_status": "QUARANTINED",
+   "id": "korobeiniki",
+   "notes": 2347,
+   "sha256": "f779b1dfe36e2035b6298ae74820e787d289491611cb3a58a0d0d3095ee83ceb",
+   "title": "Korobeiniki (Tetris Theme)"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Ryuichi Sakamoto",
+   "gate_status": "QUARANTINED",
+   "id": "bibo-no-aozora",
+   "notes": 1270,
+   "sha256": "46324deefb73113141b08324e2f9f8224bf8c2f27d1eeaeda1723ad9da8320d0",
+   "title": "Bibo no Aozora"
+  },
+  {
+   "accuracy": "approximate",
+   "composer": "Nobuo Uematsu",
+   "gate_status": "QUARANTINED",
+   "id": "to-zanarkand",
+   "notes": 753,
+   "sha256": "996c91980dfca00ba6bf6cb4e1a4c80669f8fb1347933a04f30dabc9d8c407c8",
+   "title": "To Zanarkand"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "chopin-prelude-op28-no20",
+   "notes": 286,
+   "sha256": "5983d9b0c05c86b6b2e2412581d2bdbf527dc0b17b3c3a908894474e7207831b",
+   "title": "Prelude in C minor, Op. 28 No. 20"
+  },
+  {
+   "accuracy": "exact-score",
+   "composer": "Fr\u00e9d\u00e9ric Chopin",
+   "gate_status": "QUARANTINED",
+   "id": "chopin-prelude-op28-no4",
+   "notes": 600,
+   "sha256": "664f21271413f48505f59c807ceadc3348612a9d2220b4057a003363ef37d742",
+   "title": "Prelude in E minor, Op. 28 No. 4"
+  }
+ ],
+ "total_notes": 81216
+}
