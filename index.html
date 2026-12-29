@@ -4769,8 +4769,14 @@ var WHITE_POS={};
   for(var m=21;m<=108;m++){ if(!isBlack(m)){ WHITE_POS[m]=wi; wi++; } }
   for(var m2=21;m2<=108;m2++){ if(isBlack(m2)) WHITE_POS[m2]=WHITE_POS[m2-1]+1; }
 })();
-function keyEdgeLo(m){ return WHITE_POS[m]-(isBlack(m)?0.31:0); }
-function keyEdgeHi(m){ return WHITE_POS[m]+(isBlack(m)?0.31:1); }
+/* Real piano key proportions (Derek): a white key is ~23.6mm wide
+   and ~150mm long (length/width ~6.36); a black key is ~13.7mm
+   wide at the base, ~11mm across the top face, and ~95mm long —
+   so ~0.53x the white width as seen from the player's side and
+   ~0.63x the white length, sitting raised above the whites. */
+var KEY_GEO={whiteLW:6.36, blackW:0.53, blackL:0.63};
+function keyEdgeLo(m){ return WHITE_POS[m]-(isBlack(m)?KEY_GEO.blackW/2:0); }
+function keyEdgeHi(m){ return WHITE_POS[m]+(isBlack(m)?KEY_GEO.blackW/2:1); }
 var manualActive={}; /* midi -> hand colour while user taps */
 var sparkles=[];
 var LOOKAHEAD=PIECE_LEAD_IN; /* seconds of fall = lead-in scroll */
@@ -4840,7 +4846,12 @@ function layoutKeys(){
   kb._grad=null; /* gradients are sized to the canvas; rebuild lazily */
   notesCanvas.width=Math.round(kb.w*kb.dpr);
   notesCanvas.height=Math.round(kb.h*kb.dpr);
-  kb.keyH=clamp(kb.h*0.36, 62, 172);
+  /* White-key length from the real 6.36 length/width ratio,
+     measured at the held framing's white-key width so the keys
+     don't grow/shrink as the camera zooms; capped so the falling
+     zone always keeps the top ~45% of the canvas. */
+  var nominalWw=kb.w/Math.max(kbSpanFloor(),1);
+  kb.keyH=clamp(nominalWw*KEY_GEO.whiteLW, 62, kb.h*0.55);
   kb.keyTop=kb.h-kb.keyH;
   positionKeys();
 }
@@ -4855,7 +4866,7 @@ function positionKeys(){
     if(!isBlack(m))
       kb.layout[m]={x:(WHITE_POS[m]-kb.camL)*ww,w:ww,black:false};
     else{
-      var bw=ww*0.62;
+      var bw=ww*KEY_GEO.blackW;
       kb.layout[m]={x:(WHITE_POS[m]-kb.camL)*ww-bw/2,w:bw,black:true};
     }
   }
@@ -5146,7 +5157,7 @@ function noteWindowStart(fromSec){
 }
 function kbGradients(c){
   if(kb._grad) return kb._grad;
-  var W=kb.w,H=kb.h,keyTop=kb.keyTop,bh=kb.keyH*0.62;
+  var W=kb.w,H=kb.h,keyTop=kb.keyTop,bh=kb.keyH*KEY_GEO.blackL;
   function grad(x0,y0,x1,y1,stops){
     var g=c.createLinearGradient(x0,y0,x1,y1);
     stops.forEach(function(st){ g.addColorStop(st[0],st[1]); });
@@ -5193,6 +5204,18 @@ function drawNotes(nowMs){
      one blob — separation comes from outline + gap instead */
   var glow = 0;
   var climax=state.climax||0;
+  /* Falling-bar proportions (Derek): a black-key bar is 0.53x a
+     white-key bar — the same ratio as the keys themselves — and
+     every bar is centred on its key's centre, so it still lands
+     exactly on its key. Adjacent white/black centres sit half a
+     white-key apart, so the widths are solved from that spacing
+     with a guaranteed dark gap between neighbours:
+       (whiteW + blackW) / 2 + gap = ww / 2,  blackW = 0.53*whiteW
+     That is the widest a centred, proportional bar can be without
+     ever overlapping the bar beside it, at any camera zoom. */
+  var noteGap=clamp(kb.ww*0.045,1,2.5);
+  var whiteNoteW=(kb.ww-2*noteGap)/(1+KEY_GEO.blackW);
+  var blackNoteW=whiteNoteW*KEY_GEO.blackW;
   var i,n;
   for(i=noteWindowStart(t);i<timedNotes.length;i++){
     n=timedNotes[i];
@@ -5211,10 +5234,9 @@ function drawNotes(nowMs){
     var y=yBottom-hgt+gap;
     var drawH=hgt-gap;
     if(y>keyTop) continue;
-    /* bar width matches its key: black-key notes are thinner than
-       white-key notes, each centred in its key's lane with a hair
-       of dark on both sides */
-    var w=Math.max(3,lay.w-2.5);
+    /* proportional bar width (see whiteNoteW/blackNoteW above),
+       centred on the key so neighbouring bars never overlap */
+    var w=lay.black?blackNoteW:whiteNoteW;
     var x=lay.x+(lay.w-w)/2;
     var col=HAND_COLORS[n[3]];
     c.globalAlpha=0.94;
@@ -5222,21 +5244,26 @@ function drawNotes(nowMs){
     roundRectPath(c,x,y,w,drawH,Math.min(5,w/2.4));
     c.fill();
     c.globalAlpha=1;
-    /* dark outline: adjacent and overlapping bars stay distinct,
-       whichever hand they belong to */
+    /* dark outline, scaled with the bar and kept inside its edges
+       so it never bridges the gap to a neighbouring bar */
     c.strokeStyle=HAND_COLORS_DARK[n[3]];
-    c.lineWidth=1.4;
-    roundRectPath(c,x+0.7,y+0.7,Math.max(w-1.4,1),Math.max(drawH-1.4,1),
+    var outlineW=clamp(w*0.16,0.7,1.4);
+    c.lineWidth=outlineW;
+    roundRectPath(c,x+outlineW/2,y+outlineW/2,
+      Math.max(w-outlineW,0.5),Math.max(drawH-outlineW,0.5),
       Math.min(4.5,w/2.6));
     c.stroke();
     /* lit core stripe, offset by hand, so even same-colour
-       neighbours have a visible seam */
+       neighbours have a visible seam; sized to stay inside the
+       bar even on the thinnest black-key bars */
     c.fillStyle="rgba(255,255,255,0.34)";
-    var coreW=Math.max(1.6,w*0.30);
+    var coreW=w*0.30;
     c.fillRect(x+(n[3]===0?w*0.16:w*0.54),y+2,coreW,Math.max(drawH-4,1));
     /* soft leading edge */
     c.fillStyle="rgba(255,255,255,0.65)";
-    c.fillRect(x+1.5,Math.min(yBottom-2.4,keyTop-2.4),Math.max(w-3,1),1.8);
+    var leadInset=Math.min(1.5,w*0.16);
+    c.fillRect(x+leadInset,Math.min(yBottom-2.4,keyTop-2.4),
+      Math.max(w-2*leadInset,0.5),1.8);
   }
   /* sparkles where notes land */
   if(state.sim!=="low" && state.playing && t>lastDrawT){
@@ -5276,9 +5303,9 @@ function drawNotes(nowMs){
     var pressed=hand!=null||manual;
     c.fillStyle=pressed?GR.pressed[manual?manualActive[m3]:hand]:GR.white;
     var inset=pressed?1.6:0.6;
-    /* paw-friendly keys: generously rounded fronts, no sharp corners */
+    /* near-square fronts like a real key slip, just softened */
     roundRectPath(c,lay3.x+inset,keyTop+inset,lay3.w-inset*2,keyH-inset-1,
-      Math.min(8,lay3.w*0.34));
+      Math.min(5,lay3.w*0.2));
     c.fill();
     c.strokeStyle="rgba(90,70,40,0.45)"; c.lineWidth=0.7; c.stroke();
     if(state.showNames && (m3%12===0 || lay3.w>26)){
@@ -5292,13 +5319,26 @@ function drawNotes(nowMs){
     lay3=kb.layout[m3]; if(!lay3||!lay3.black) continue;
     var hand2=active[m3]; var manual2=manualActive[m3]!=null;
     var pressed2=hand2!=null||manual2;
-    var bh=keyH*0.62;
-    c.fillStyle="rgba(0,0,0,0.35)";
-    roundRectPath(c,lay3.x+1.5,keyTop+3,lay3.w,bh,Math.min(7,lay3.w*0.4)); c.fill();
+    var bh=keyH*KEY_GEO.blackL;
+    var br=Math.min(4,lay3.w*0.28);
+    /* raised above the whites: a cast shadow onto the key slip
+       (collapsing as the key is pressed down), a bevelled top
+       face narrower than the base, and a darker front face */
+    var lift=pressed2?1.5:5;
+    c.fillStyle="rgba(0,0,0,0.28)";
+    roundRectPath(c,lay3.x+2.5,keyTop+lift+2,lay3.w,bh,br); c.fill();
+    c.fillStyle="rgba(0,0,0,0.38)";
+    roundRectPath(c,lay3.x+1.2,keyTop+lift,lay3.w,bh,br); c.fill();
     c.fillStyle=pressed2?GR.pressedBlack[manual2?manualActive[m3]:hand2]:GR.black;
-    roundRectPath(c,lay3.x,keyTop,lay3.w,bh,Math.min(7,lay3.w*0.4));
+    roundRectPath(c,lay3.x,keyTop,lay3.w,bh,br);
     c.fill();
-    if(!pressed2){ c.fillStyle="rgba(255,214,160,0.20)"; c.fillRect(lay3.x+2,keyTop+3,lay3.w-4,3); }
+    if(!pressed2){
+      var bev=Math.max(1.5,lay3.w*0.16);
+      c.fillStyle="rgba(255,214,160,0.16)";
+      roundRectPath(c,lay3.x+bev,keyTop+2.5,lay3.w-bev*2,bh-7,br*0.7); c.fill();
+      c.fillStyle="rgba(0,0,0,0.35)";
+      c.fillRect(lay3.x+1,keyTop+bh-4.5,lay3.w-2,3.5);
+    }
   }
   /* Capybara-friendly keybed on this screen too: warm-wood rounded
      fallboard rail with orange inlay above the keys, and a rounded
@@ -5323,7 +5363,7 @@ function drawNotes(nowMs){
 function midiAtPoint(x,y){
   if(y<kb.keyTop) return null;
   var m,lay;
-  if(y<kb.keyTop+kb.keyH*0.62){
+  if(y<kb.keyTop+kb.keyH*KEY_GEO.blackL){
     for(m=kb.lo;m<=kb.hi;m++){ lay=kb.layout[m];
       if(lay&&lay.black&&x>=lay.x&&x<=lay.x+lay.w) return m; }
   }
