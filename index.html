@@ -898,8 +898,9 @@
               <span class="legendDot" style="background:#ffb340"></span>Right paw
               <span class="legendDot" style="background:#38bdf8"></span>Left paw
               — his paws press the exact keys, on stage and on the falling-notes keyboard.
-              Dynamic zoom eases the keyboard in on narrow passages and glides out ahead
-              of wide ones, so sounding and falling notes are never cut off.
+              Dynamic zoom holds one keyboard framing for as long as it can. It only
+              glides — ahead of time — when most upcoming notes would leave the
+              keyboard; a lone low or high note won't drag it around.
             </p>
           </div>
           <div class="setGroup">
@@ -1041,6 +1042,10 @@ New library pieces (2026-12-28 ingest, checker-passed, APPROXIMATE fan-cover tra
 var $ = function(id){ return document.getElementById(id); };
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
 function lerp(a,b,t){ return a+(b-a)*t; }
+/* Smoothstep 0..1 — plateTransform's push/pan easing. (This helper
+   was deleted with the paw rig; its absence threw on the first
+   stage frame and the hall fell back to black, 2026-12-28.) */
+function smooth01(t){ t=clamp(t,0,1); return t*t*(3-2*t); }
 function fmtTime(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2); }
 /* Renderer capability probe, run once on a 1x1 throwaway context.
    Software GL (SwiftShader in headless/audit browsers, llvmpipe,
@@ -4750,7 +4755,9 @@ function updateSeekUI(){
    land exactly on their keys, coloured by hand.                  */
 var notesCanvas=$("notesCanvas"), nctx=notesCanvas.getContext("2d");
 var kb={lo:36,hi:84,whiteCount:0,layout:{},w:0,h:0,keyTop:0,keyH:0,dpr:1,
-  camL:0,camR:52,fitL:0,fitR:52,camInit:false,_camAt:0,_camT:null};
+  camL:0,camR:52,fitL:0,fitR:52,camInit:false,_camAt:0,_camT:null,
+  holdL:0,holdR:52,_anim:null,_cand:null,_candSince:0,_candMissSince:null,
+  _lastMoveT:-Infinity,_decideAt:0,_posL:null,_posR:null};
 /* White-key coordinates: a white key m spans [pos,pos+1]; a black
    key sits on the boundary pos between its white neighbours. The
    keyboard camera is a continuous window in these units, so zoom
@@ -4766,6 +4773,20 @@ function keyEdgeHi(m){ return WHITE_POS[m]+(isBlack(m)?0.31:1); }
 var manualActive={}; /* midi -> hand colour while user taps */
 var sparkles=[];
 var LOOKAHEAD=PIECE_LEAD_IN; /* seconds of fall = lead-in scroll */
+/* Keyboard camera policy (Derek: it was moving too often). The
+   framing is HELD, not continuously refit: one octave-aligned
+   window stays put until most upcoming notes would fall outside
+   it for a sustained passage, and even then only after a minimum
+   hold. A lone low/high outlier never drags the keyboard. */
+var KB_CAM={
+  minSpan:28,        /* white keys in the held framing (~4 octaves) */
+  minSpanNarrow:21,  /* narrow screens: keep keys readable */
+  triggerAhead:3.0,  /* majority judged over LOOKAHEAD+this (~5.6s) */
+  planAhead:10.5,    /* a new framing is planned over ~10s so it holds */
+  minHold:6,         /* seconds of music between moves */
+  emergencyHold:2.5, /* only if >=80% of upcoming notes are outside */
+  sustain:1.1        /* a needed move must stay needed this long */
+};
 var HAND_COLORS=["#ffb340","#38bdf8"];
 var HAND_COLORS_DARK=["#c47b12","#1d7fb8"];
 
@@ -4786,7 +4807,9 @@ function buildKeyboardLayout(){
   for(var m=lo;m<=hi;m++) if(!isBlack(m)) whites++;
   kb.whiteCount=whites;
   kb.fitL=kb.whiteStart; kb.fitR=kb.whiteStart+whites;
-  kb.camL=kb.fitL; kb.camR=kb.fitR; kb.camInit=false; kb._camT=null;
+  kb.camL=kb.holdL=kb.fitL; kb.camR=kb.holdR=kb.fitR;
+  kb.camInit=false; kb._camT=null; kb._anim=null; kb._cand=null;
+  kb._candMissSince=null; kb._lastMoveT=-Infinity; kb._posL=null;
   layoutKeys();
 }
 function layoutKeys(){
@@ -4820,72 +4843,235 @@ function positionKeys(){
     }
   }
 }
-/* Dynamic keyboard camera (Derek): zoom in when the passage is
-   narrow, glide out/shift ahead of upcoming notes, and never cut
-   off a sounding or falling note. The target window is planned
-   from notes sounding now plus everything that will fall within
-   the lookahead and a few seconds beyond it, so the camera is
-   already moving before a wide passage arrives. Expansion eases
-   fast, shrink eases slow, and a hard guarantee expands the
-   window instantly if a required note would ever sit outside it
-   (seeks, sudden jumps). Full-88 mode stays a fixed full keyboard. */
-function updateKbCamera(t,nowMs){
-  if(state.kbMode==="full"){
-    if(kb.camL!==0||kb.camR!==52){ kb.camL=0; kb.camR=52; positionKeys(); }
-    kb.camInit=true; kb._camAt=nowMs; kb._camT=t;
-    return;
+/* Dynamic keyboard camera (Derek): hold one framing for as long
+   as possible. The window is octave-aligned and its zoom never
+   shrinks mid-piece (it only ever widens, so moves get rarer as
+   a piece goes on). It glides to a new framing only when ALL of
+   these hold: half or more of upcoming notes (sounding + falling +
+   a few seconds beyond) would land outside the held window, at
+   least three of them (never a single outlier), that need stays
+   true for a sustained stretch, and the current framing has been
+   held for the minimum hold. The majority test flips a couple of
+   seconds before a register shift actually arrives, so the glide
+   is anticipation, not catch-up: it finishes before the first
+   out-of-window note lands. Full-88 mode is a fixed keyboard. */
+function kbSpanFloor(){
+  var floor=(kb.w&&kb.w<520)?KB_CAM.minSpanNarrow:KB_CAM.minSpan;
+  return Math.min(floor,kb.fitR-kb.fitL);
+}
+/* Smallest octave-step window covering [reqL,reqR] with breathing
+   room, never narrower than spanFloor (the current zoom). */
+function kbQuantizeWindow(reqL,reqR,spanFloor){
+  var fitSpan=kb.fitR-kb.fitL;
+  if(fitSpan<=0) return [kb.fitL,kb.fitR];
+  var span=Math.max(spanFloor||0,kbSpanFloor());
+  var need=(reqR-reqL)+1.2;
+  while(span<need&&span<fitSpan) span+=7;
+  span=Math.min(span,fitSpan);
+  var maxL=kb.fitR-span;
+  var idealL=clamp((reqL+reqR)/2-span/2,kb.fitL,maxL);
+  var bestL=kb.fitL,bestScore=Infinity;
+  for(var L=kb.fitL;L<=maxL+0.001;L+=7){
+    var candL=Math.min(L,maxL);
+    var overflow=Math.max(0,candL+0.6-reqL)+
+      Math.max(0,reqR-(candL+span-0.6));
+    var score=overflow*10+Math.abs(candL-idealL);
+    if(score<bestScore){ bestScore=score; bestL=candL; }
+    if(candL>=maxL) break;
   }
-  var reqL=Infinity, reqR=-Infinity;
-  var horizon=t+LOOKAHEAD+3.5;
+  return [bestL,bestL+span];
+}
+/* Note edges [lo,hi,onset] for notes ending after t-0.05 (or, with
+   futureOnly, starting after t) with onset up to horizonEnd. */
+function kbCollectEdges(t,horizonEnd,futureOnly){
+  var edges=[];
   for(var i=noteWindowStart(t);i<timedNotes.length;i++){
     var n=timedNotes[i];
-    if(n[1]>horizon) break;
-    if(n[1]+n[2]<=t-0.05) continue;
-    reqL=Math.min(reqL,keyEdgeLo(n[0]));
-    reqR=Math.max(reqR,keyEdgeHi(n[0]));
+    if(n[1]>horizonEnd) break;
+    if(futureOnly?(n[1]<=t):(n[1]+n[2]<=t-0.05)) continue;
+    edges.push([keyEdgeLo(n[0]),keyEdgeHi(n[0]),n[1]]);
   }
-  Object.keys(manualActive).forEach(function(midi){
-    reqL=Math.min(reqL,keyEdgeLo(+midi));
-    reqR=Math.max(reqR,keyEdgeHi(+midi));
-  });
-  if(reqL===Infinity){
-    /* silence: frame the next entrance, or the piece as a whole */
+  return edges;
+}
+/* Central range of a set of edges: the outer ~8% on each side are
+   outliers and do not size the window. */
+function kbPctRange(edges){
+  var los=[],his=[],i;
+  for(i=0;i<edges.length;i++){ los.push(edges[i][0]); his.push(edges[i][1]); }
+  los.sort(function(a,b){ return a-b; });
+  his.sort(function(a,b){ return a-b; });
+  var n=edges.length;
+  return [los[Math.floor(0.08*(n-1))],his[Math.ceil(0.92*(n-1))]];
+}
+function kbOutsideCount(edges,L,R){
+  var out=0,firstOut=Infinity;
+  for(var i=0;i<edges.length;i++){
+    if(edges[i][0]<L-0.02||edges[i][1]>R+0.02){
+      out++;
+      if(edges[i][2]<firstOut) firstOut=edges[i][2];
+    }
+  }
+  return {outside:out,firstOutside:firstOut};
+}
+/* Plan a framing over the next ~10s, so the window we settle on
+   is one that can hold, not one fitted to the next bar. In
+   silence, frame the next entrance; with nothing coming, the
+   whole piece. */
+function kbPlanWindow(t,spanFloor){
+  var edges=kbCollectEdges(t,t+KB_CAM.planAhead,false);
+  if(!edges.length){
     var first=null;
-    for(var j=noteWindowStart(t);j<timedNotes.length;j++){
-      if(timedNotes[j][1]>t+14) break;
-      if(first===null) first=timedNotes[j][1];
-      if(timedNotes[j][1]>first+4) break;
-      reqL=Math.min(reqL,keyEdgeLo(timedNotes[j][0]));
-      reqR=Math.max(reqR,keyEdgeHi(timedNotes[j][0]));
+    for(var i=noteWindowStart(t);i<timedNotes.length;i++){
+      if(timedNotes[i][1]>t+20) break;
+      if(timedNotes[i][1]>t){ first=timedNotes[i][1]; break; }
     }
-    if(reqL===Infinity){ reqL=kb.fitL; reqR=kb.fitR; }
+    if(first===null) return [kb.fitL,kb.fitR];
+    edges=kbCollectEdges(t,first+5,true);
+    if(!edges.length) return [kb.fitL,kb.fitR];
   }
-  var fitSpan=kb.fitR-kb.fitL;
-  var span=clamp((reqR-reqL)+4.4,Math.min(15,fitSpan),fitSpan);
-  var center=clamp((reqL+reqR)/2,kb.fitL+span/2,kb.fitR-span/2);
-  var targetL=center-span/2, targetR=center+span/2;
-  var dt=clamp((nowMs-(kb._camAt||nowMs))/1000,0,0.1);
-  var jumped=kb._camT===null||Math.abs(t-kb._camT)>2;
-  kb._camAt=nowMs; kb._camT=t;
-  if(!kb.camInit||jumped||reducedMotion()){
-    kb.camL=targetL; kb.camR=targetR; kb.camInit=true;
-  }else if(dt>0){
-    /* asymmetric ease: opening up is urgent, closing in is lazy */
-    function ease(cur,target,expanding){
-      var k=1-Math.exp(-dt*(expanding?2.4:0.45));
-      return cur+(target-cur)*k;
-    }
-    kb.camL=ease(kb.camL,targetL,targetL<kb.camL);
-    kb.camR=ease(kb.camR,targetR,targetR>kb.camR);
+  var r=kbPctRange(edges);
+  return kbQuantizeWindow(r[0],r[1],spanFloor);
+}
+/* Is a move genuinely needed? Only if half or more of upcoming
+   notes would land outside the held window (exactly half counts:
+   a whole hand clipped at the edge is not an outlier). Sparse passages and
+   silences are judged on the next entrance cluster instead, so
+   one or two stray notes never trigger anything. */
+function kbMoveNeed(t){
+  var edges=kbCollectEdges(t,t+LOOKAHEAD+KB_CAM.triggerAhead,false);
+  var st=kbOutsideCount(edges,kb.holdL,kb.holdR);
+  if(edges.length>=3&&st.outside>=3&&st.outside/edges.length>=0.5)
+    return {edges:edges,outside:st.outside,total:edges.length,
+      firstOutside:st.firstOutside};
+  if(edges.length>=3) return null;
+  var first=null;
+  for(var i=noteWindowStart(t);i<timedNotes.length;i++){
+    if(timedNotes[i][1]>t+9) break;
+    if(timedNotes[i][1]>t){ first=timedNotes[i][1]; break; }
   }
-  /* hard guarantee: required notes are never outside the window */
-  if(reqL<kb.camL+0.4) kb.camL=Math.max(kb.fitL,reqL-0.4);
-  if(reqR>kb.camR-0.4) kb.camR=Math.min(kb.fitR,reqR+0.4);
-  if(Math.abs(kb.camL-(kb._posL||0))>0.001||
-     Math.abs(kb.camR-(kb._posR||0))>0.001){
+  if(first===null) return null;
+  var cluster=kbCollectEdges(t,first+4.5,true);
+  var cs=kbOutsideCount(cluster,kb.holdL,kb.holdR);
+  if(cluster.length>=3&&cs.outside>=3&&cs.outside/cluster.length>=0.5)
+    return {edges:cluster,outside:cs.outside,total:cluster.length,
+      firstOutside:cs.firstOutside};
+  return null;
+}
+/* Where to go: the long-horizon plan if it covers most of the
+   notes that need it, else a window fitted to those notes, else
+   (a passage wider than any held zoom) the whole piece range,
+   after which the keyboard never needs to move again. */
+function kbCandidateWindow(t,need){
+  var holdSpan=kb.holdR-kb.holdL;
+  var planned=kbPlanWindow(t,holdSpan);
+  var covered=need.total-
+    kbOutsideCount(need.edges,planned[0],planned[1]).outside;
+  if(covered/need.total>=0.6) return planned;
+  var r=kbPctRange(need.edges);
+  var direct=kbQuantizeWindow(r[0],r[1],holdSpan);
+  var covered2=need.total-
+    kbOutsideCount(need.edges,direct[0],direct[1]).outside;
+  if(covered2/need.total>0.5) return direct;
+  return [kb.fitL,kb.fitR];
+}
+function kbSnapWindow(win,t){
+  kb.camL=kb.holdL=win[0]; kb.camR=kb.holdR=win[1];
+  kb._anim=null; kb._cand=null; kb._candSince=0; kb._candMissSince=null;
+  kb._lastMoveT=t; kb.camInit=true; kb._decideAt=0;
+}
+function kbCommitWindow(win,t,nowMs){
+  kb.holdL=win[0]; kb.holdR=win[1];
+  kb._cand=null; kb._candSince=0; kb._candMissSince=null;
+  kb._lastMoveT=t;
+  if(reducedMotion()){
+    kb.camL=win[0]; kb.camR=win[1]; kb._anim=null; return;
+  }
+  var dist=Math.max(Math.abs(win[0]-kb.camL),Math.abs(win[1]-kb.camR));
+  kb._anim={fromL:kb.camL,fromR:kb.camR,toL:win[0],toR:win[1],
+    startMs:nowMs,durMs:clamp(1150+dist*80,1250,1900)};
+}
+function kbAdvanceAnim(nowMs){
+  if(!kb._anim) return;
+  var p=clamp((nowMs-kb._anim.startMs)/kb._anim.durMs,0,1);
+  var e=p*p*p*(p*(p*6-15)+10); /* smootherstep: gentle in and out */
+  kb.camL=kb._anim.fromL+(kb._anim.toL-kb._anim.fromL)*e;
+  kb.camR=kb._anim.fromR+(kb._anim.toR-kb._anim.fromR)*e;
+  if(p>=1){ kb.camL=kb._anim.toL; kb.camR=kb._anim.toR; kb._anim=null; }
+}
+/* Keys, note bars and tap targets all read this one transform,
+   so everything scales together through a glide. */
+function kbSyncKeys(){
+  if(kb._posL===null||kb._posL===undefined||
+     Math.abs(kb.camL-kb._posL)>0.001||
+     Math.abs(kb.camR-kb._posR)>0.001){
     kb._posL=kb.camL; kb._posR=kb.camR;
     positionKeys();
   }
+}
+function updateKbCamera(t,nowMs){
+  if(state.kbMode==="full"){
+    if(kb.camL!==0||kb.camR!==52||kb._anim){
+      kb.camL=kb.holdL=0; kb.camR=kb.holdR=52;
+      kb._anim=null; kb._cand=null; kb._candMissSince=null;
+    }
+    kb.camInit=true; kb._camAt=nowMs; kb._camT=t;
+    kbSyncKeys();
+    return;
+  }
+  var jumped=!kb.camInit||kb._camT===null||Math.abs(t-kb._camT)>2;
+  kb._camAt=nowMs; kb._camT=t;
+  if(jumped){
+    /* piece start, seek, mode switch: frame where we are, then hold */
+    kbSnapWindow(kbPlanWindow(t,0),t);
+    kbSyncKeys();
+    return;
+  }
+  kbAdvanceAnim(nowMs);
+  /* Decisions are throttled and only made while playing: pausing
+     or scrubbing never starts a move. */
+  if(state.playing&&nowMs-(kb._decideAt||0)>=90){
+    kb._decideAt=nowMs;
+    var need=kbMoveNeed(t);
+    if(!need){
+      /* brief dip below majority does not reset the sustained
+         timer; a real return inside cancels the pending move */
+      if(kb._cand){
+        if(kb._candMissSince===null) kb._candMissSince=t;
+        else if(t-kb._candMissSince>0.8){
+          kb._cand=null; kb._candSince=0; kb._candMissSince=null;
+        }
+      }
+    }else{
+      kb._candMissSince=null;
+      if(!kb._cand){
+        kb._cand=kbCandidateWindow(t,need);
+        kb._candSince=t;
+      }else{
+        /* keep the destination current while the need persists,
+           without restarting the sustained timer */
+        var coveredNow=need.total-
+          kbOutsideCount(need.edges,kb._cand[0],kb._cand[1]).outside;
+        if(coveredNow/need.total<=0.5)
+          kb._cand=kbCandidateWindow(t,need);
+      }
+      var timeToFirst=need.firstOutside-t;
+      var requiredSustain=timeToFirst>3.2?KB_CAM.sustain:
+        (timeToFirst>2.2?0.7:0.35);
+      var emergency=need.outside/need.total>=0.8&&need.outside>=6&&
+        timeToFirst<=LOOKAHEAD+0.4;
+      var minHold=emergency?KB_CAM.emergencyHold:KB_CAM.minHold;
+      if(t-kb._candSince>=requiredSustain&&
+         t-kb._lastMoveT>=minHold){
+        if(Math.abs(kb._cand[0]-kb.holdL)>0.01||
+           Math.abs(kb._cand[1]-kb.holdR)>0.01)
+          kbCommitWindow(kb._cand,t,nowMs);
+        else{
+          kb._cand=null; kb._candSince=0; kb._candMissSince=null;
+        }
+      }
+    }
+  }
+  kbSyncKeys();
 }
 function roundRectPath(c,x,y,w,h,r){
   r=Math.min(r,w/2,h/2);
@@ -5776,6 +5962,7 @@ function glProgram(gl,fs){
 }
 function initGL(){
   var wrap=$("glWrap");
+  if(GL.canvas&&GL.canvas.parentNode) GL.canvas.parentNode.removeChild(GL.canvas);
   var canvas=document.createElement("canvas");
   canvas.setAttribute("aria-hidden","true");
   wrap.insertBefore(canvas,wrap.firstChild);
@@ -5809,18 +5996,28 @@ function initGL(){
       uFlash:gl.getUniformLocation(GL.gradeProg,"uFlash")};
     GL.fbo=gl.createFramebuffer(); GL.fboTex=gl.createTexture();
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    /* GPU reset / context loss (fold-unfold, memory pressure):
+       degrade to the Canvas2D compositor instead of a black hall. */
+    canvas.addEventListener("webglcontextlost",function(ev){
+      ev.preventDefault(); degradeStageTo2D();
+    });
   }else{
     /* Software renderer path: Canvas2D with a pre-scaled plate cache
        (see renderList2D). Creating a SwiftShader context at all —
        shader compile, texture upload, screenshot readback — was the
-       verification timeout. */
+       verification timeout. A FRESH canvas: a canvas that already
+       attempted (and failed) a WebGL context can refuse a 2D one. */
     GL.software=true;
+    var c2=document.createElement("canvas");
+    c2.setAttribute("aria-hidden","true");
+    wrap.replaceChild(c2,canvas); canvas=c2; GL.canvas=canvas;
     try{ GL.ctx2d=canvas.getContext("2d",{alpha:false,desynchronized:true}); }
     catch(e){ GL.ctx2d=canvas.getContext("2d"); }
     if(!GL.ctx2d){ $("glFallback").style.display="flex"; return; }
     GL.ctx2d.imageSmoothingEnabled=true;
     GL.ctx2d.imageSmoothingQuality="low";
   }
+  $("glFallback").style.display="none";
   GL.ok=true; GL.house=0; GL.houseTarget=0; GL.spotBoost=1; GL.spotTarget=1;
   GL.shotAt=performance.now()/1000;
   buildFlowers();
@@ -5923,6 +6120,42 @@ function resizeGL(){
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,GL.canvas.width,GL.canvas.height,0,
       gl.RGBA,gl.UNSIGNED_BYTE,null);
   }
+}
+/* Stage recovery: the hall must never die permanently on one bad
+   frame (2026-12-28: a single ReferenceError in the first draw
+   blacked out the stage for the whole session). WebGL trouble
+   degrades to the Canvas2D compositor on a fresh canvas — same
+   plates, same Ludwig, capped resolution. The black fallback text
+   is only for a device where even Canvas2D refuses. */
+function degradeStageTo2D(){
+  try{
+    var wrap=$("glWrap");
+    var canvas=document.createElement("canvas");
+    canvas.setAttribute("aria-hidden","true");
+    if(GL.canvas&&GL.canvas.parentNode===wrap)
+      wrap.replaceChild(canvas,GL.canvas);
+    else wrap.insertBefore(canvas,wrap.firstChild);
+    GL.canvas=canvas; GL.gl=null; GL.software=true; PERF.software=true;
+    if(document.body) document.body.classList.add("software-render");
+    try{ GL.ctx2d=canvas.getContext("2d",{alpha:false,desynchronized:true}); }
+    catch(e){ GL.ctx2d=canvas.getContext("2d"); }
+    if(!GL.ctx2d) return false;
+    GL.ctx2d.imageSmoothingEnabled=true;
+    GL.ctx2d.imageSmoothingQuality="low";
+    GL.ok=true; GL.dirty=true; GL._plateCache=null; GL._errCount=0;
+    $("glFallback").style.display="none";
+    resizeGL();
+    return true;
+  }catch(e){ return false; }
+}
+function recoverStageError(e){
+  if(!GL.ok) return;
+  GL._errCount=(GL._errCount||0)+1;
+  if(window.console&&GL._errCount===1)
+    console.warn("Stage draw error (recovering):",e&&e.message||e);
+  if(GL.gl&&degradeStageTo2D()) return;
+  if(GL._errCount<180){ GL.dirty=true; return; } /* keep trying ~seconds */
+  GL.ok=false; $("glFallback").style.display="flex";
 }
 
 /* ---------- Flowers / oranges / roses (2D sprite physics) ---------- */
@@ -6806,6 +7039,7 @@ function drawGL(dt){
   }else{
     renderList2D(list);
   }
+  GL._errCount=0;
 }
 
 /* ---------------- Sheet-music import ---------------- */
@@ -7610,7 +7844,7 @@ function frame(now){
     frame._notesAt=now;
     try{ drawNotes(now); }catch(e){}
   }
-  try{ drawGL(dt); }catch(e){ if(GL.ok){ GL.ok=false; $("glFallback").style.display="flex"; } }
+  try{ drawGL(dt); }catch(e){ recoverStageError(e); }
 }
 
 /* ---------------- Init ---------------- */
@@ -7703,7 +7937,14 @@ layoutKeys();
 (function deferStage(){
   function go(){
     try{ initGL(); setCamera(state.camera); }
-    catch(e){ $("glFallback").style.display="flex"; }
+    catch(e){
+      /* One retry forced onto the Canvas2D compositor before the
+         hall is declared unstartable on this device. */
+      try{
+        PERF.software=true; PERF.probed=true;
+        initGL(); setCamera(state.camera);
+      }catch(e2){ if(!degradeStageTo2D()) $("glFallback").style.display="flex"; }
+    }
   }
   if(window.requestIdleCallback) requestIdleCallback(go,{timeout:900});
   else setTimeout(go,350);
